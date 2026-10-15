@@ -14,13 +14,21 @@ import {
   Percent, 
   Trash2, 
   Edit3, 
-  Search,
-  Filter,
-  Award,
-  Layers,
-  ChevronRight,
-  ChevronDown,
-  Gift
+  Search, 
+  Filter, 
+  Award, 
+  Layers, 
+  ChevronRight, 
+  ChevronDown, 
+  Gift,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  Lock,
+  Unlock,
+  KeyRound,
+  Zap
 } from 'lucide-react';
 
 interface CreditCardTrackerProps {
@@ -53,6 +61,23 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
   const [isCardModalOpen, setIsCardModalOpen] = useState(false);
   const [cardToEdit, setCardToEdit] = useState<CreditCard | null>(null);
   const [defaultTxCardId, setDefaultTxCardId] = useState<string | undefined>(undefined);
+
+  // Vault credentials reveal & copy state
+  const [revealedCardIds, setRevealedCardIds] = useState<Record<string, boolean>>({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const toggleRevealCard = (cardId: string) => {
+    setRevealedCardIds(prev => ({
+      ...prev,
+      [cardId]: !prev[cardId]
+    }));
+  };
+
+  const copyToClipboard = (text: string, key: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
+  };
 
   // Overall calculations
   const totalStats = useMemo(() => {
@@ -210,7 +235,7 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
             className="flex-1 sm:flex-initial px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium rounded-xl flex items-center justify-center gap-1.5 transition-colors"
           >
             <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-            <span>Sync Email Alerts</span>
+            <span>Sync Gmail / SMS</span>
           </button>
           
           <button
@@ -229,13 +254,38 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
               setCardToEdit(null);
               setIsCardModalOpen(true);
             }}
-            className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl transition-colors"
-            title="Add New Card"
+            className="flex-1 sm:flex-initial px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-950/40"
           >
-            <CardIcon className="w-4 h-4" />
+            <Plus className="w-4 h-4" />
+            <span>Add Credit Card</span>
           </button>
         </div>
       </div>
+
+      {/* Empty State */}
+      {creditCards.length === 0 && (
+        <div className="p-8 rounded-2xl bg-slate-900 border border-dashed border-slate-800 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-400 flex items-center justify-center mx-auto">
+            <CardIcon className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-white">No Credit Cards Added Yet</h3>
+            <p className="text-xs text-slate-400 max-w-md mx-auto mt-1">
+              Add your Indian credit cards (HDFC, ICICI, Axis, SBI, Amex, OneCard & 50+ more) to track billing dates, spend limits, and store complete credentials in your offline browser vault.
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              setCardToEdit(null);
+              setIsCardModalOpen(true);
+            }}
+            className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition-all shadow-md"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Your First Card</span>
+          </button>
+        </div>
+      )}
 
       {/* Indian Credit Cards Showcase Carousel / Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -243,6 +293,7 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
           const utilization = card.creditLimit > 0 ? (card.currentSpend / card.creditLimit) * 100 : 0;
           const isHighUtilization = utilization > 30;
           const availableLimit = Math.max(0, card.creditLimit - card.currentSpend);
+          const isRevealed = !!revealedCardIds[card.id];
 
           return (
             <div
@@ -266,26 +317,68 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                     </h3>
                   </div>
 
-                  {/* Network Logo representation */}
-                  <span className="text-xs font-black tracking-wider uppercase px-2.5 py-0.5 rounded bg-black/40 border border-white/10 text-white/90">
-                    {card.network}
-                  </span>
-                </div>
-
-                {/* EMV Chip & Contactless */}
-                <div className="mt-4 flex items-center gap-2">
-                  <div className="w-9 h-7 rounded-md bg-amber-400/80 border border-amber-300/60 shadow-inner flex flex-col justify-around p-0.5 opacity-90">
-                    <div className="border-b border-amber-600/40 w-full" />
-                    <div className="border-b border-amber-600/40 w-full" />
+                  {/* Network Logo & Vault Protected Tag */}
+                  <div className="flex items-center gap-1.5">
+                    {card.fullCardNumber && (
+                      <span className="p-1 rounded bg-black/40 text-emerald-400" title="Full 16 digits stored in offline vault">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                    <span className="text-xs font-black tracking-wider uppercase px-2.5 py-0.5 rounded bg-black/40 border border-white/10 text-white/90">
+                      {card.network}
+                    </span>
                   </div>
-                  <span className="text-white/40 text-xs">))))</span>
                 </div>
 
-                {/* Last 4 & Available Limit */}
-                <div className="mt-4 flex items-baseline justify-between">
-                  <span className="font-mono text-sm tracking-widest text-slate-300 font-bold">
-                    •••• •••• •••• {card.last4}
-                  </span>
+                {/* EMV Chip & Contactless & Reveal Button */}
+                <div className="mt-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-9 h-7 rounded-md bg-amber-400/80 border border-amber-300/60 shadow-inner flex flex-col justify-around p-0.5 opacity-90">
+                      <div className="border-b border-amber-600/40 w-full" />
+                      <div className="border-b border-amber-600/40 w-full" />
+                    </div>
+                    <span className="text-white/40 text-xs">))))</span>
+                  </div>
+
+                  {/* Quick Eye Toggle if full card number is stored */}
+                  {card.fullCardNumber && (
+                    <button
+                      type="button"
+                      onClick={() => toggleRevealCard(card.id)}
+                      className="px-2 py-1 rounded-lg bg-black/50 hover:bg-black/70 text-white/90 text-[10px] font-semibold flex items-center gap-1 transition-colors border border-white/10"
+                      title={isRevealed ? "Mask Card Details" : "Show Full 16 Digits & CVV"}
+                    >
+                      {isRevealed ? <EyeOff className="w-3 h-3 text-amber-300" /> : <Eye className="w-3 h-3 text-sky-300" />}
+                      <span>{isRevealed ? 'Mask' : 'Show 16 Digits'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Card Number Display (Masked or Unmasked) */}
+                <div className="mt-3 flex items-center justify-between">
+                  <div>
+                    <span className="font-mono text-sm tracking-widest text-slate-200 font-bold drop-shadow-sm">
+                      {card.fullCardNumber && isRevealed
+                        ? card.fullCardNumber
+                        : `•••• •••• •••• ${card.last4}`}
+                    </span>
+                    
+                    {/* Unmasked Cardholder & Expiry on card face */}
+                    {isRevealed && (
+                      <div className="mt-1 flex items-center gap-4 text-[10px] font-mono text-slate-300">
+                        {card.cardholderName && (
+                          <span className="uppercase font-semibold">{card.cardholderName}</span>
+                        )}
+                        {card.expiryMonth && card.expiryYear && (
+                          <span>EXP: {card.expiryMonth}/{card.expiryYear}</span>
+                        )}
+                        {card.cvv && (
+                          <span className="text-amber-300 font-bold">CVV: {card.cvv}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="text-right">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold block">Available</span>
                     <span className="font-bold text-emerald-400 text-xs">
@@ -414,6 +507,82 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                     })}
                   </div>
                 )}
+
+                {/* Offline Vault Credentials Quick Bar */}
+                <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-semibold text-slate-300 flex items-center gap-1">
+                      <Lock className="w-3 h-3 text-emerald-400" />
+                      <span>Vault Credentials</span>
+                    </span>
+                    {card.fullCardNumber ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleRevealCard(card.id)}
+                        className="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-0.5"
+                      >
+                        {isRevealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        <span>{isRevealed ? 'Mask' : 'Reveal'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCardToEdit(card);
+                          setIsCardModalOpen(true);
+                        }}
+                        className="text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-0.5"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add 16 Digits & CVV</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {card.fullCardNumber ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(card.fullCardNumber!.replace(/\s+/g, ''), `card-${card.id}`)}
+                        className="flex-1 py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-750 border border-slate-700/80 text-slate-200 flex items-center justify-center gap-1 font-mono text-[10px] transition-colors"
+                        title="Copy Full 16-Digit Card Number"
+                      >
+                        {copiedKey === `card-${card.id}` ? (
+                          <Check className="w-3 h-3 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-slate-400" />
+                        )}
+                        <span>{copiedKey === `card-${card.id}` ? 'Copied Number!' : 'Copy 16 Digits'}</span>
+                      </button>
+
+                      {card.cvv && (
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(card.cvv!, `cvv-${card.id}`)}
+                          className="py-1 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-750 border border-slate-700/80 text-amber-300 flex items-center justify-center gap-1 font-mono text-[10px] transition-colors"
+                          title="Copy CVV"
+                        >
+                          {copiedKey === `cvv-${card.id}` ? (
+                            <Check className="w-3 h-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3 h-3 text-slate-400" />
+                          )}
+                          <span>{copiedKey === `cvv-${card.id}` ? 'Copied!' : `CVV: ${isRevealed ? card.cvv : '•••'}`}</span>
+                        </button>
+                      )}
+
+                      {card.expiryMonth && card.expiryYear && (
+                        <span className="py-1 px-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 font-mono text-[10px]">
+                          {card.expiryMonth}/{card.expiryYear}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-slate-500">
+                      Store complete 16 digits & CVV to enable 1-click checkout copy.
+                    </p>
+                  )}
+                </div>
 
                 {/* Action Buttons */}
                 <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">

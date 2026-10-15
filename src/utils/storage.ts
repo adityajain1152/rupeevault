@@ -37,7 +37,13 @@ export const INITIAL_CREDIT_CARDS: CreditCard[] = [
         unlocked: false,
       }
     ],
-    notes: 'Primary card for SmartBuy Gyftr vouchers, flights, and luxury dining.'
+    notes: 'Primary card for SmartBuy Gyftr vouchers, flights, and luxury dining.',
+    fullCardNumber: '4092 8812 3456 4092',
+    cardholderName: 'ADITYA JAIN',
+    expiryMonth: '10',
+    expiryYear: '29',
+    cvv: '492',
+    atmPin: '1410'
   },
   {
     id: 'card-amazon-icici',
@@ -67,7 +73,12 @@ export const INITIAL_CREDIT_CARDS: CreditCard[] = [
         unlocked: true,
       }
     ],
-    notes: 'Use for Amazon Prime orders (5% cashback) and utilities (2%).'
+    notes: 'Use for Amazon Prime orders (5% cashback) and utilities (2%).',
+    fullCardNumber: '4315 2201 9845 8004',
+    cardholderName: 'ADITYA JAIN',
+    expiryMonth: '08',
+    expiryYear: '28',
+    cvv: '804'
   },
   {
     id: 'card-axis-atlas',
@@ -105,7 +116,12 @@ export const INITIAL_CREDIT_CARDS: CreditCard[] = [
         unlocked: false,
       }
     ],
-    notes: 'Best for direct flight booking, hotel spends, and transfer to Accor ALL.'
+    notes: 'Best for direct flight booking, hotel spends, and transfer to Accor ALL.',
+    fullCardNumber: '5241 6720 1834 1923',
+    cardholderName: 'ADITYA JAIN',
+    expiryMonth: '12',
+    expiryYear: '30',
+    cvv: '923'
   },
   {
     id: 'card-amex-plat-travel',
@@ -460,7 +476,25 @@ export function getStoredCards(): CreditCard[] {
       localStorage.setItem(STORAGE_KEYS.CREDIT_CARDS, JSON.stringify(INITIAL_CREDIT_CARDS));
       return INITIAL_CREDIT_CARDS;
     }
-    return JSON.parse(raw);
+    const parsed: CreditCard[] = JSON.parse(raw);
+    const migrated = parsed.map(c => {
+      if (!c.fullCardNumber) {
+        const matchingInit = INITIAL_CREDIT_CARDS.find(init => init.id === c.id || init.last4 === c.last4);
+        if (matchingInit && matchingInit.fullCardNumber) {
+          return {
+            ...c,
+            fullCardNumber: matchingInit.fullCardNumber,
+            cardholderName: matchingInit.cardholderName,
+            expiryMonth: matchingInit.expiryMonth,
+            expiryYear: matchingInit.expiryYear,
+            cvv: matchingInit.cvv,
+            atmPin: matchingInit.atmPin
+          };
+        }
+      }
+      return c;
+    });
+    return migrated;
   } catch {
     return INITIAL_CREDIT_CARDS;
   }

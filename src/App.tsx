@@ -321,6 +321,22 @@ export default function App() {
     saveAutoIngestSetting(val);
   };
 
+  const handleApplyStatement = (cardId: string, statementDue: number, minimumDue: number, dueDate: string) => {
+    const updatedCards = creditCards.map(c => {
+      if (c.id === cardId) {
+        return {
+          ...c,
+          statementDueAmount: statementDue,
+          minimumDue: minimumDue,
+          currentSpend: statementDue,
+        };
+      }
+      return c;
+    });
+    setCreditCards(updatedCards);
+    saveStoredCards(updatedCards);
+  };
+
   // Computed expiring cards within 30 days
   const expiringCards = useMemo(() => {
     return findExpiringGiftCards(giftCards);
@@ -436,6 +452,7 @@ export default function App() {
             onIngestParsedData={handleIngestParsedData}
             onAddAlert={handleAddAlert}
             onClearAlerts={handleClearAlerts}
+            onApplyStatement={handleApplyStatement}
           />
         )}
 
