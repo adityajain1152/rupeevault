@@ -796,6 +796,41 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
             </div>
           </div>
 
+          {/* Section: Statement Due & Minimum Due */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-amber-300">
+                Statement Bill Due (₹)
+              </label>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={statementDueAmount}
+                onChange={(e) => setStatementDueAmount(e.target.value)}
+                placeholder="0"
+                className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-amber-500 focus:outline-none rounded-xl text-sm font-bold text-amber-300"
+              />
+              <span className="text-[10px] text-slate-500">Amount due from last statement</span>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-slate-300">
+                Minimum Amount Due (₹)
+              </label>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={minimumDue}
+                onChange={(e) => setMinimumDue(e.target.value)}
+                placeholder="0"
+                className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-sm font-semibold text-white"
+              />
+              <span className="text-[10px] text-slate-500">Min payment (usually 5%)</span>
+            </div>
+          </div>
+
           {/* Detailed Mode Accordion / Additional Fields */}
           {mode === 'detailed' && (
             <div className="space-y-4 pt-3 border-t border-slate-800 animate-in fade-in duration-200">

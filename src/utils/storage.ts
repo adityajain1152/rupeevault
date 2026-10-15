@@ -1,4 +1,4 @@
-import { CreditCard, GiftCard, Transaction, EmailAlert } from '../types';
+import { CreditCard, GiftCard, Transaction, EmailAlert, AppAction } from '../types';
 
 const STORAGE_KEYS = {
   CREDIT_CARDS: 'rupeevault_credit_cards_v1',
@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   TRANSACTIONS: 'rupeevault_transactions_v1',
   EMAIL_ALERTS: 'rupeevault_email_alerts_v1',
   AUTO_INGEST: 'rupeevault_auto_ingest_v1',
+  ACTIONS: 'rupeevault_actions_v1',
 };
 
 export const INITIAL_CREDIT_CARDS: CreditCard[] = [
@@ -92,6 +93,12 @@ export const INITIAL_CREDIT_CARDS: CreditCard[] = [
     dueDay: 10,
     statementDueAmount: 0,
     minimumDue: 0,
+    lastBillPayment: {
+      amount: 48600,
+      paidAt: '2026-10-10T14:30:00Z',
+      previousSpend: 48600,
+      previousMinimumDue: 2430,
+    },
     rewardType: 'miles',
     rewardPointsBalance: 12400,
     rewardPointValueInInr: 2.0, // 1 EDGE Mile = 2 Partner Points (Accor/ITC)
@@ -350,6 +357,8 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [
     rewardPointsEarned: 2343, // ~16.5% return via 5X
     rewardType: 'points',
     source: 'email_parser',
+    isBilled: false,
+    statementMonth: 'Oct 2026 (Unbilled)',
     rawSnippet: 'Alert: You have made a transaction of INR 14,200.00 on your HDFC Bank Credit Card ending 4092 at GYFTR on 13-OCT-26.'
   },
   {
@@ -365,7 +374,26 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [
     rewardPointsEarned: 82,
     rewardType: 'points',
     source: 'email_parser',
+    isBilled: false,
+    statementMonth: 'Oct 2026 (Unbilled)',
     rawSnippet: 'Alert: Update on your HDFC Bank Credit Card ending 4092 for INR 2,499.00 spent at AMAZON INDIA on 14-OCT-26 14:22:10.'
+  },
+  {
+    id: 'tx-infinia-billed-1',
+    cardId: 'card-infinia',
+    cardName: 'Infinia Metal Edition',
+    bank: 'HDFC Bank',
+    last4: '4092',
+    amount: 42850,
+    merchant: 'TAJ HOTELS & RESORTS',
+    category: 'Travel',
+    date: '2026-09-28T19:40:00Z',
+    rewardPointsEarned: 1414,
+    rewardType: 'points',
+    source: 'email_parser',
+    isBilled: true,
+    statementMonth: 'Sep 2026 Statement',
+    rawSnippet: 'Statement transaction: INR 42,850.00 at TAJ HOTELS MUMBAI billed in statement dated 15-Sep-2026.'
   },
   {
     id: 'tx-3',
@@ -380,7 +408,26 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [
     rewardPointsEarned: 425, // 5X Miles
     rewardType: 'miles',
     source: 'manual',
+    isBilled: false,
+    statementMonth: 'Oct 2026 (Unbilled)',
     rawSnippet: 'Flight to Delhi for business conference.'
+  },
+  {
+    id: 'tx-atlas-billed-1',
+    cardId: 'card-axis-atlas',
+    cardName: 'Atlas Travel Card',
+    bank: 'Axis Bank',
+    last4: '1923',
+    amount: 48600,
+    merchant: 'MAKE MY TRIP FLIGHTS',
+    category: 'Travel',
+    date: '2026-09-18T10:00:00Z',
+    rewardPointsEarned: 2430,
+    rewardType: 'miles',
+    source: 'email_parser',
+    isBilled: true,
+    statementMonth: 'Sep 2026 Statement (Paid)',
+    rawSnippet: 'Statement transaction: INR 48,600.00 at MAKE MY TRIP billed in Sep cycle.'
   },
   {
     id: 'tx-4',
@@ -395,7 +442,26 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [
     rewardPointsEarned: 25,
     rewardType: 'cashback',
     source: 'sms_parser',
+    isBilled: false,
+    statementMonth: 'Oct 2026 (Unbilled)',
     rawSnippet: 'INR 1,250.00 was spent on your ICICI Bank Credit Card XX8004 on 14-Oct-26 at SWIGGY.'
+  },
+  {
+    id: 'tx-icici-billed-1',
+    cardId: 'card-amazon-icici',
+    cardName: 'Amazon Pay ICICI',
+    bank: 'ICICI Bank',
+    last4: '8004',
+    amount: 28400,
+    merchant: 'CROMA ELECTRONICS',
+    category: 'Electronics',
+    date: '2026-09-25T15:20:00Z',
+    rewardPointsEarned: 284,
+    rewardType: 'cashback',
+    source: 'email_parser',
+    isBilled: true,
+    statementMonth: 'Sep 2026 Statement',
+    rawSnippet: 'INR 28,400.00 at CROMA billed in monthly statement.'
   },
   {
     id: 'tx-5',
@@ -410,6 +476,8 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [
     rewardPointsEarned: 180,
     rewardType: 'points',
     source: 'email_parser',
+    isBilled: false,
+    statementMonth: 'Oct 2026 (Unbilled)',
     rawSnippet: 'Alert: You made a purchase of INR 8,990.00 on your American Express Card ending in 1004 at APPLE STORE INDIA.'
   },
   {
@@ -425,6 +493,8 @@ export const INITIAL_TRANSACTIONS: Transaction[] = [
     rewardPointsEarned: 172.5, // 5% cashback
     rewardType: 'cashback',
     source: 'email_parser',
+    isBilled: false,
+    statementMonth: 'Oct 2026 (Unbilled)',
     rawSnippet: 'SBI Card ending 6712 debited for Rs 3,450.00 at FLIPKART on 11Oct26.'
   }
 ];
@@ -622,10 +692,30 @@ export function importFullBackup(jsonString: string): boolean {
   }
 }
 
+export function getStoredActions(): AppAction[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ACTIONS);
+    if (!raw) return [];
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredActions(actions: AppAction[]) {
+  try {
+    // Keep max 30 recent actions
+    localStorage.setItem(STORAGE_KEYS.ACTIONS, JSON.stringify(actions.slice(0, 30)));
+  } catch (e) {
+    console.error('Failed to save actions', e);
+  }
+}
+
 export function resetToDefaults() {
   saveStoredCards(INITIAL_CREDIT_CARDS);
   saveStoredGiftCards(INITIAL_GIFT_CARDS);
   saveStoredTransactions(INITIAL_TRANSACTIONS);
   saveStoredAlerts(INITIAL_ALERTS);
+  saveStoredActions([]);
   saveAutoIngestSetting(true);
 }

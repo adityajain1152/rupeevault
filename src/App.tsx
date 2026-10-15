@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { CreditCard, GiftCard, Transaction, EmailAlert, ParsedEmailData } from './types';
+import { CreditCard, GiftCard, Transaction, EmailAlert, ParsedEmailData, AppAction } from './types';
 import { 
   getStoredCards, 
   saveStoredCards, 
@@ -10,7 +10,9 @@ import {
   getStoredAlerts, 
   saveStoredAlerts,
   getAutoIngestSetting,
-  saveAutoIngestSetting
+  saveAutoIngestSetting,
+  getStoredActions,
+  saveStoredActions
 } from './utils/storage';
 import { Header, ActiveTab } from './components/Header';
 import { CreditCardTracker } from './components/CreditCardTracker';
@@ -21,6 +23,8 @@ import { CardOptimizer } from './components/CardOptimizer';
 import { BackupModal } from './components/BackupModal';
 import { ScannerModal } from './components/ScannerModal';
 import { RedeemModal } from './components/RedeemModal';
+import { ActionHistoryModal } from './components/ActionHistoryModal';
+import { ToastUndo } from './components/ToastUndo';
 import { 
   findExpiringGiftCards, 
   fireBrowserExpiryNotification, 
@@ -35,8 +39,14 @@ export default function App() {
   const [giftCards, setGiftCards] = useState<GiftCard[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [alerts, setAlerts] = useState<EmailAlert[]>([]);
+  const [actions, setActions] = useState<AppAction[]>([]);
   const [autoIngest, setAutoIngest] = useState<boolean>(true);
+
+  // Modals
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [isActionModalOpen, setIsActionModalOpen] = useState(false);
+  const [isEmailHubModalOpen, setIsEmailHubModalOpen] = useState(false);
+  const [toastAction, setToastAction] = useState<AppAction | null>(null);
 
   // Global scanner and redeem modals triggered from Header / Notification Center
   const [activeScannerCard, setActiveScannerCard] = useState<GiftCard | null>(null);
@@ -53,9 +63,7 @@ export default function App() {
     if (giftCards.length > 0) {
       const expiring = findExpiringGiftCards(giftCards);
       if (expiring.length > 0) {
-        // If permission is already granted, fire browser notification
         if (getNotificationPermission() === 'granted') {
-          // Check session throttling so we don't spam on every render
           const lastNotified = sessionStorage.getItem('rupeevault_notified_expiry_session');
           if (!lastNotified) {
             fireBrowserExpiryNotification(expiring, () => setActiveTab('vault'));
@@ -71,7 +79,16 @@ export default function App() {
     setGiftCards(getStoredGiftCards());
     setTransactions(getStoredTransactions());
     setAlerts(getStoredAlerts());
+    setActions(getStoredActions());
     setAutoIngest(getAutoIngestSetting());
+  };
+
+  // Helper to record an action for undo
+  const recordAction = (action: AppAction) => {
+    const updated = [action, ...actions].slice(0, 30);
+    setActions(updated);
+    saveStoredActions(updated);
+    setToastAction(action);
   };
 
   // Aggregated totals for Header ticker
@@ -102,25 +119,272 @@ export default function App() {
   };
 
   const handleDeleteCard = (cardId: string) => {
+    const target = creditCards.find(c => c.id === cardId);
+    if (!target) return;
+
     const updated = creditCards.filter(c => c.id !== cardId);
     setCreditCards(updated);
     saveStoredCards(updated);
+
+    recordAction({
+      id: `act-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'delete_card',
+      title: `Deleted Card ${target.bank} ${target.cardName}`,
+      description: `Removed card ending in ${target.last4}`,
+      revertData: {
+        card: target,
+      }
+    });
   };
 
+  // Pay Bill Handler with full undo record
   const handlePayBill = (cardId: string) => {
+    const targetCard = creditCards.find(c => c.id === cardId);
+    if (!targetCard) return;
+
+    const previousStatementDue = targetCard.statementDueAmount;
+    const previousMinDue = targetCard.minimumDue;
+    const previousSpend = targetCard.currentSpend;
+
     const updated = creditCards.map(c => {
       if (c.id === cardId) {
         return {
           ...c,
           statementDueAmount: 0,
           minimumDue: 0,
-          currentSpend: 0, // Cleared cycle spend
+          currentSpend: 0,
+          lastBillPayment: {
+            amount: previousStatementDue,
+            paidAt: new Date().toISOString(),
+            previousSpend,
+            previousMinimumDue: previousMinDue,
+          }
         };
       }
       return c;
     });
+
     setCreditCards(updated);
     saveStoredCards(updated);
+
+    recordAction({
+      id: `act-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'pay_bill',
+      title: `Paid Bill for ${targetCard.cardName}`,
+      description: `Cleared ₹${previousStatementDue.toLocaleString('en-IN')} statement dues`,
+      cardName: targetCard.cardName,
+      amount: previousStatementDue,
+      revertData: {
+        cardId,
+        previousStatementDueAmount: previousStatementDue,
+        previousMinimumDue: previousMinDue,
+        previousCurrentSpend: previousSpend,
+      }
+    });
+  };
+
+  // Direct Undo Payment button on card
+  const handleUndoPayBill = (cardId: string) => {
+    const targetCard = creditCards.find(c => c.id === cardId);
+    if (!targetCard || !targetCard.lastBillPayment) return;
+
+    const { amount, previousMinimumDue, previousSpend } = targetCard.lastBillPayment;
+
+    const updated = creditCards.map(c => {
+      if (c.id === cardId) {
+        return {
+          ...c,
+          statementDueAmount: amount,
+          minimumDue: previousMinimumDue,
+          currentSpend: previousSpend,
+          lastBillPayment: undefined,
+        };
+      }
+      return c;
+    });
+
+    setCreditCards(updated);
+    saveStoredCards(updated);
+
+    // Remove matching pay_bill action
+    const filteredActions = actions.filter(a => !(a.type === 'pay_bill' && a.revertData.cardId === cardId));
+    setActions(filteredActions);
+    saveStoredActions(filteredActions);
+    setToastAction(null);
+  };
+
+  // Edit / Update Statement Bill amounts
+  const handleUpdateBill = (
+    cardId: string, 
+    statementDue: number, 
+    minimumDue: number, 
+    currentSpend: number, 
+    billingDay: number, 
+    dueDay: number
+  ) => {
+    const targetCard = creditCards.find(c => c.id === cardId);
+    if (!targetCard) return;
+
+    const previousStatementDue = targetCard.statementDueAmount;
+    const previousMinDue = targetCard.minimumDue;
+    const previousSpend = targetCard.currentSpend;
+
+    const updated = creditCards.map(c => {
+      if (c.id === cardId) {
+        return {
+          ...c,
+          statementDueAmount: statementDue,
+          minimumDue,
+          currentSpend,
+          billingDay,
+          dueDay,
+          // Clear last payment if new bill was set
+          lastBillPayment: statementDue > 0 ? undefined : c.lastBillPayment,
+        };
+      }
+      return c;
+    });
+
+    setCreditCards(updated);
+    saveStoredCards(updated);
+
+    recordAction({
+      id: `act-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'update_bill',
+      title: `Updated Bill for ${targetCard.cardName}`,
+      description: `Bill set to ₹${statementDue.toLocaleString('en-IN')}`,
+      cardName: targetCard.cardName,
+      amount: statementDue,
+      revertData: {
+        cardId,
+        previousStatementDueAmount: previousStatementDue,
+        previousMinimumDue: previousMinDue,
+        previousCurrentSpend: previousSpend,
+      }
+    });
+  };
+
+  // Undo / Delete any action from History
+  const handleUndoAction = (actionId: string) => {
+    const action = actions.find(a => a.id === actionId);
+    if (!action) return;
+
+    if (action.type === 'pay_bill') {
+      const cardId = action.revertData.cardId;
+      if (cardId) {
+        const updated = creditCards.map(c => {
+          if (c.id === cardId) {
+            return {
+              ...c,
+              statementDueAmount: action.revertData.previousStatementDueAmount ?? c.statementDueAmount,
+              minimumDue: action.revertData.previousMinimumDue ?? c.minimumDue,
+              currentSpend: action.revertData.previousCurrentSpend ?? c.currentSpend,
+              lastBillPayment: undefined,
+            };
+          }
+          return c;
+        });
+        setCreditCards(updated);
+        saveStoredCards(updated);
+      }
+    } else if (action.type === 'update_bill') {
+      const cardId = action.revertData.cardId;
+      if (cardId) {
+        const updated = creditCards.map(c => {
+          if (c.id === cardId) {
+            return {
+              ...c,
+              statementDueAmount: action.revertData.previousStatementDueAmount ?? c.statementDueAmount,
+              minimumDue: action.revertData.previousMinimumDue ?? c.minimumDue,
+              currentSpend: action.revertData.previousCurrentSpend ?? c.currentSpend,
+            };
+          }
+          return c;
+        });
+        setCreditCards(updated);
+        saveStoredCards(updated);
+      }
+    } else if (action.type === 'add_transaction') {
+      const tx = action.revertData.transaction;
+      if (tx) {
+        const updatedTxs = transactions.filter(t => t.id !== tx.id);
+        setTransactions(updatedTxs);
+        saveStoredTransactions(updatedTxs);
+
+        const updatedCards = creditCards.map(c => {
+          if (c.id === tx.cardId) {
+            return {
+              ...c,
+              currentSpend: Math.max(0, c.currentSpend - tx.amount),
+              rewardPointsBalance: Math.max(0, c.rewardPointsBalance - tx.rewardPointsEarned),
+            };
+          }
+          return c;
+        });
+        setCreditCards(updatedCards);
+        saveStoredCards(updatedCards);
+      }
+    } else if (action.type === 'delete_transaction') {
+      const tx = action.revertData.transaction;
+      if (tx) {
+        const updatedTxs = [tx, ...transactions];
+        setTransactions(updatedTxs);
+        saveStoredTransactions(updatedTxs);
+
+        const updatedCards = creditCards.map(c => {
+          if (c.id === tx.cardId) {
+            return {
+              ...c,
+              currentSpend: c.currentSpend + tx.amount,
+              rewardPointsBalance: c.rewardPointsBalance + tx.rewardPointsEarned,
+            };
+          }
+          return c;
+        });
+        setCreditCards(updatedCards);
+        saveStoredCards(updatedCards);
+      }
+    } else if (action.type === 'delete_card') {
+      const card = action.revertData.card;
+      if (card) {
+        const updated = [card, ...creditCards];
+        setCreditCards(updated);
+        saveStoredCards(updated);
+      }
+    }
+
+    // Remove action from list
+    const remaining = actions.filter(a => a.id !== actionId);
+    setActions(remaining);
+    saveStoredActions(remaining);
+    if (toastAction?.id === actionId) {
+      setToastAction(null);
+    }
+  };
+
+  const handleClearHistory = () => {
+    setActions([]);
+    saveStoredActions([]);
+    setToastAction(null);
+  };
+
+  // Toggle Billed / Unbilled on transaction
+  const handleToggleTxBilled = (txId: string) => {
+    const updatedTxs = transactions.map(t => {
+      if (t.id === txId) {
+        return {
+          ...t,
+          isBilled: !t.isBilled,
+          statementMonth: !t.isBilled ? 'Billed in Statement' : 'Unbilled (Current Cycle)',
+        };
+      }
+      return t;
+    });
+    setTransactions(updatedTxs);
+    saveStoredTransactions(updatedTxs);
   };
 
   // Transaction Handlers
@@ -135,7 +399,6 @@ export default function App() {
         const newSpend = c.currentSpend + tx.amount;
         const newPoints = c.rewardPointsBalance + tx.rewardPointsEarned;
         
-        // Update milestone spend
         const newMilestones = c.milestones.map(m => {
           const mSpend = m.currentSpend + tx.amount;
           return {
@@ -157,6 +420,18 @@ export default function App() {
 
     setCreditCards(updatedCards);
     saveStoredCards(updatedCards);
+
+    recordAction({
+      id: `act-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'add_transaction',
+      title: `Logged ₹${tx.amount.toLocaleString('en-IN')} at ${tx.merchant}`,
+      description: `Card: ${tx.bank} ••${tx.last4} (+${tx.rewardPointsEarned} RP)`,
+      amount: tx.amount,
+      revertData: {
+        transaction: tx,
+      }
+    });
   };
 
   const handleDeleteTransaction = (txId: string) => {
@@ -181,6 +456,18 @@ export default function App() {
 
     setCreditCards(updatedCards);
     saveStoredCards(updatedCards);
+
+    recordAction({
+      id: `act-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'delete_transaction',
+      title: `Deleted Transaction at ${targetTx.merchant}`,
+      description: `Removed ₹${targetTx.amount.toLocaleString('en-IN')} from ledger`,
+      amount: targetTx.amount,
+      revertData: {
+        transaction: targetTx,
+      }
+    });
   };
 
   // Gift Card Handlers
@@ -222,86 +509,53 @@ export default function App() {
       }
       return gc;
     });
-
     setGiftCards(updated);
     saveStoredGiftCards(updated);
   };
 
-  // Dynamic Email Alert Ingestion Handler
+  // Email Sync Handlers
+  const handleToggleAutoIngest = (val: boolean) => {
+    setAutoIngest(val);
+    saveAutoIngestSetting(val);
+  };
+
   const handleIngestParsedData = (data: ParsedEmailData) => {
-    if (data.type === 'credit_card_transaction') {
-      // Find matching card by last 4 digits
-      let matchedCard = creditCards.find(c => c.last4 === data.cardLast4);
-      if (!matchedCard && data.bank) {
-        matchedCard = creditCards.find(c => c.bank.toLowerCase().includes(data.bank!.toLowerCase()));
-      }
-      if (!matchedCard) {
-        matchedCard = creditCards[0]; // Fallback to primary
-      }
-
-      const amount = data.amount || 0;
-      let pointsEarned = 0;
-      if (matchedCard) {
-        const rate = (matchedCard.baseRewardRatePercent || 2.0) / 100;
-        pointsEarned = Math.round((amount * rate) / (matchedCard.rewardPointValueInInr || 1.0));
-      }
-
+    if (data.type === 'credit_card_transaction' && data.amount && data.bank) {
+      const matchedCard = creditCards.find(c => c.bank === data.bank && (!data.cardLast4 || c.last4 === data.cardLast4)) || creditCards[0];
       const newTx: Transaction = {
         id: `tx-email-${Date.now()}`,
-        cardId: matchedCard ? matchedCard.id : 'card-infinia',
-        cardName: matchedCard ? matchedCard.cardName : 'HDFC Infinia',
-        bank: matchedCard ? matchedCard.bank : 'HDFC Bank',
-        last4: matchedCard ? matchedCard.last4 : (data.cardLast4 || '4092'),
-        amount,
-        merchant: data.merchant || 'Unknown Merchant',
-        category: data.category || 'Other',
+        cardId: matchedCard?.id || 'card-infinia',
+        cardName: matchedCard?.cardName || 'Credit Card',
+        bank: data.bank,
+        last4: data.cardLast4 || matchedCard?.last4 || '4092',
+        amount: data.amount,
+        merchant: data.merchant || 'Online Merchant',
+        category: data.category || 'E-Commerce',
         date: data.date || new Date().toISOString(),
-        rewardPointsEarned: pointsEarned,
-        rewardType: matchedCard ? matchedCard.rewardType : 'points',
+        rewardPointsEarned: Math.round(data.amount * 0.033),
+        rewardType: 'points',
         source: 'email_parser',
-        rawSnippet: data.rawSnippet
+        rawSnippet: data.rawSnippet,
+        isBilled: false,
+        statementMonth: 'Unbilled (Current Cycle)',
       };
-
       handleSaveTransaction(newTx);
-
-    } else if (data.type === 'gift_card_issuance') {
-      // Check duplicate
-      const alreadyExists = giftCards.some(gc => gc.cardNumber === data.voucherCode);
-      if (alreadyExists) return;
-
-      const newGiftCard: GiftCard = {
+    } else if (data.type === 'gift_card_issuance' && data.brand && data.giftCardValue) {
+      const newGc: GiftCard = {
         id: `gc-email-${Date.now()}`,
-        brand: data.brand || 'Gift Voucher',
-        cardNumber: data.voucherCode || `VCHR-${Date.now()}`,
+        brand: data.brand,
+        cardNumber: data.voucherCode || `GC-${Date.now()}`,
         pin: data.pin || '1234',
-        originalBalance: data.giftCardValue || 1000,
-        currentBalance: data.giftCardValue || 1000,
-        expiryDate: data.expiryDate || '2027-10-14',
+        originalBalance: data.giftCardValue,
+        currentBalance: data.giftCardValue,
+        expiryDate: data.expiryDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         category: 'Shopping',
-        source: 'Extracted from Voucher Email Alert',
+        source: 'Live Gmail Ingest',
         purchaseDate: new Date().toISOString().split('T')[0],
+        brandColor: '#FF9900',
         redemptions: [],
-        brandColor: '#F59E0B',
-        notes: `Auto-ingested from email alert`
       };
-
-      handleSaveGiftCard(newGiftCard);
-
-    } else if (data.type === 'statement_alert') {
-      if (data.cardLast4 && data.amount) {
-        const updatedCards = creditCards.map(c => {
-          if (c.last4 === data.cardLast4) {
-            return {
-              ...c,
-              statementDueAmount: data.amount!,
-              minimumDue: data.availableLimit || Math.round(data.amount! * 0.05)
-            };
-          }
-          return c;
-        });
-        setCreditCards(updatedCards);
-        saveStoredCards(updatedCards);
-      }
+      handleSaveGiftCard(newGc);
     }
   };
 
@@ -316,66 +570,50 @@ export default function App() {
     saveStoredAlerts([]);
   };
 
-  const handleToggleAutoIngest = (val: boolean) => {
-    setAutoIngest(val);
-    saveAutoIngestSetting(val);
-  };
-
   const handleApplyStatement = (cardId: string, statementDue: number, minimumDue: number, dueDate: string) => {
-    const updatedCards = creditCards.map(c => {
-      if (c.id === cardId) {
-        return {
-          ...c,
-          statementDueAmount: statementDue,
-          minimumDue: minimumDue,
-          currentSpend: statementDue,
-        };
-      }
-      return c;
-    });
-    setCreditCards(updatedCards);
-    saveStoredCards(updatedCards);
+    const dueDay = parseInt(dueDate.split('-')[2] || '5', 10);
+    handleUpdateBill(cardId, statementDue, minimumDue, statementDue, 15, dueDay);
   };
 
-  // Computed expiring cards within 30 days
+  // Expiring Cards computation for banner
   const expiringCards = useMemo(() => {
     return findExpiringGiftCards(giftCards);
   }, [giftCards]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500/30 selection:text-amber-200 w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-sky-500 selection:text-white">
       
-      {/* Top Header */}
+      {/* App Header */}
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenBackup={() => setIsBackupModalOpen(true)}
+        onOpenActions={() => setIsActionModalOpen(true)}
+        actionsCount={actions.length}
         totalVaultBalance={totalVaultBalance}
         totalCreditSpend={totalCreditSpend}
         totalStatementDue={totalStatementDue}
         alertsCount={alerts.length}
         giftCards={giftCards}
-        onOpenRedeem={(card) => setActiveRedeemCard(card)}
-        onOpenScanner={(card) => setActiveScannerCard(card)}
+        onOpenRedeem={setActiveRedeemCard}
+        onOpenScanner={setActiveScannerCard}
       />
 
-      {/* 30-Day Gift Card Expiry Alert Notification Banner */}
+      {/* Expiry Banner Alert (<=30 Days) */}
       {expiringCards.length > 0 && !isExpiryBannerDismissed && (
-        <div className="bg-gradient-to-r from-amber-950/90 via-slate-900 to-rose-950/80 border-b border-amber-600/50 py-2.5 px-4 sm:px-6 shadow-md animate-in fade-in slide-in-from-top-1">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-rose-950 border-b border-amber-500/40 px-4 py-2.5 text-xs text-amber-200 shadow-md">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             
-            <div className="flex items-center gap-2.5">
-              <span className="p-1 rounded-md bg-amber-500/20 text-amber-400 shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="p-1 rounded bg-amber-500/20 text-amber-400 shrink-0">
                 <AlertTriangle className="w-4 h-4" />
-              </span>
+              </div>
               <div>
-                <span className="font-bold text-amber-300">
-                  {expiringCards.length === 1
-                    ? `⚠️ ${expiringCards[0].card.brand} Voucher Expires in ${expiringCards[0].daysLeft} Days!`
-                    : `⚠️ ${expiringCards.length} Gift Cards Expiring within 30 Days!`}
+                <span className="font-bold text-white">
+                  {expiringCards.length} Gift Card{expiringCards.length > 1 ? 's' : ''} Expiring Soon (&le;30 Days)
                 </span>
-                <span className="text-slate-300 ml-1.5 hidden md:inline">
-                  {expiringCards.map(a => `${a.card.brand} (₹${a.card.currentBalance})`).join(', ')}
+                <span className="text-amber-300/80 ml-2 hidden md:inline">
+                  {expiringCards.map(c => `${c.card.brand} (₹${c.card.currentBalance} left)`).join(', ')}
                 </span>
               </div>
             </div>
@@ -427,8 +665,13 @@ export default function App() {
             onDeleteCard={handleDeleteCard}
             onSaveTransaction={handleSaveTransaction}
             onDeleteTransaction={handleDeleteTransaction}
+            onToggleTxBilled={handleToggleTxBilled}
             onPayBill={handlePayBill}
-            onOpenEmailHub={() => setActiveTab('email')}
+            onUndoPayBill={handleUndoPayBill}
+            onUpdateBill={handleUpdateBill}
+            onOpenEmailHub={() => setIsEmailHubModalOpen(true)}
+            onOpenActions={() => setIsActionModalOpen(true)}
+            actionsCount={actions.length}
           />
         )}
 
@@ -439,20 +682,7 @@ export default function App() {
             onSaveGiftCard={handleSaveGiftCard}
             onDeleteGiftCard={handleDeleteGiftCard}
             onSaveRedemption={handleSaveRedemption}
-            onOpenEmailHub={() => setActiveTab('email')}
-          />
-        )}
-
-        {activeTab === 'email' && (
-          <EmailSyncHub
-            alerts={alerts}
-            creditCards={creditCards}
-            autoIngest={autoIngest}
-            onToggleAutoIngest={handleToggleAutoIngest}
-            onIngestParsedData={handleIngestParsedData}
-            onAddAlert={handleAddAlert}
-            onClearAlerts={handleClearAlerts}
-            onApplyStatement={handleApplyStatement}
+            onOpenEmailHub={() => setIsEmailHubModalOpen(true)}
           />
         )}
 
@@ -475,9 +705,77 @@ export default function App() {
       <footer className="border-t border-slate-900 bg-slate-950 py-4 px-4 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>RupeeVault · Optimized for Indian Banking & Gift Card Ecosystem</span>
-          <span className="text-slate-600">Local Single-User Vault · 100% Offline Capable</span>
+          <span className="text-slate-600">Local Browser Vault · 100% Offline Capable</span>
         </div>
       </footer>
+
+      {/* Floating Undo Toast for Instant Feedback */}
+      <ToastUndo
+        action={toastAction}
+        onUndo={handleUndoAction}
+        onDismiss={() => setToastAction(null)}
+      />
+
+      {/* Activity & Action History Modal (Delete Action / Undo) */}
+      {isActionModalOpen && (
+        <ActionHistoryModal
+          isOpen={isActionModalOpen}
+          onClose={() => setIsActionModalOpen(false)}
+          actions={actions}
+          onUndoAction={handleUndoAction}
+          onClearHistory={handleClearHistory}
+        />
+      )}
+
+      {/* Gmail Bank Statement & Sync Hub Modal */}
+      {isEmailHubModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div 
+            className="relative w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center text-sm font-black text-rose-600 shadow-md">
+                  G
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <span>Google Gmail Bank Statement & Spend Sync</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
+                      Live OAuth Ready
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Auto-ingest credit card swipes, parse PDF statements (with password support), and gift voucher deliveries
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsEmailHubModalOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* EmailSyncHub Content */}
+            <div className="p-4 overflow-y-auto flex-1">
+              <EmailSyncHub
+                alerts={alerts}
+                creditCards={creditCards}
+                autoIngest={autoIngest}
+                onToggleAutoIngest={handleToggleAutoIngest}
+                onIngestParsedData={handleIngestParsedData}
+                onAddAlert={handleAddAlert}
+                onClearAlerts={handleClearAlerts}
+                onApplyStatement={handleApplyStatement}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Backup Modal */}
       {isBackupModalOpen && (

@@ -108,6 +108,12 @@ export interface CreditCard {
   expiryYear?: string; // e.g. '29'
   cvv?: string; // e.g. '492'
   atmPin?: string; // e.g. '1234'
+  lastBillPayment?: {
+    amount: number;
+    paidAt: string;
+    previousSpend: number;
+    previousMinimumDue: number;
+  };
 }
 
 export interface Transaction {
@@ -125,6 +131,40 @@ export interface Transaction {
   source: 'manual' | 'email_parser' | 'sms_parser' | 'simulated';
   rawSnippet?: string;
   notes?: string;
+  isBilled?: boolean; // True if billed in previous generated statement, false if unbilled in current cycle
+  statementMonth?: string; // e.g. 'Oct 2026'
+}
+
+export interface AppAction {
+  id: string;
+  timestamp: string; // ISO string
+  type: 
+    | 'pay_bill' 
+    | 'update_bill' 
+    | 'add_transaction' 
+    | 'delete_transaction' 
+    | 'add_card' 
+    | 'edit_card' 
+    | 'delete_card'
+    | 'redeem_gift_card';
+  title: string;
+  description: string;
+  cardName?: string;
+  amount?: number;
+  // Snapshot data needed to reverse the action cleanly
+  revertData: {
+    cardId?: string;
+    previousCard?: CreditCard;
+    previousStatementDueAmount?: number;
+    previousMinimumDue?: number;
+    previousCurrentSpend?: number;
+    transaction?: Transaction;
+    card?: CreditCard;
+    giftCardId?: string;
+    giftCard?: GiftCard;
+    redemptionId?: string;
+    redemptionAmount?: number;
+  };
 }
 
 export interface GiftCardRedemption {
