@@ -1,0 +1,6 @@
+{
+  "name": "RupeeVault - Credit & Gift Card Hub",
+  "description": "Smart Indian credit card spend tracking, milestone rewards, billing cycle alerts, and offline gift card vault with dynamic email alert ingestion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
