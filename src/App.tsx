@@ -365,6 +365,15 @@ export default function App() {
     }
   };
 
+  const handleDeleteActionOnly = (actionId: string) => {
+    const remaining = actions.filter(a => a.id !== actionId);
+    setActions(remaining);
+    saveStoredActions(remaining);
+    if (toastAction?.id === actionId) {
+      setToastAction(null);
+    }
+  };
+
   const handleClearHistory = () => {
     setActions([]);
     saveStoredActions([]);
@@ -672,6 +681,7 @@ export default function App() {
             onOpenEmailHub={() => setIsEmailHubModalOpen(true)}
             onOpenActions={() => setIsActionModalOpen(true)}
             actionsCount={actions.length}
+            onOpenBackup={() => setIsBackupModalOpen(true)}
           />
         )}
 
@@ -683,6 +693,7 @@ export default function App() {
             onDeleteGiftCard={handleDeleteGiftCard}
             onSaveRedemption={handleSaveRedemption}
             onOpenEmailHub={() => setIsEmailHubModalOpen(true)}
+            onOpenBackup={() => setIsBackupModalOpen(true)}
           />
         )}
 
@@ -702,10 +713,10 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-900 bg-slate-950 py-4 px-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-4 px-4 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>RupeeVault · Optimized for Indian Banking & Gift Card Ecosystem</span>
-          <span className="text-slate-600">Local Browser Vault · 100% Offline Capable</span>
+          <span className="text-slate-400">Local Browser Vault · 100% Offline Capable</span>
         </div>
       </footer>
 
@@ -723,45 +734,46 @@ export default function App() {
           onClose={() => setIsActionModalOpen(false)}
           actions={actions}
           onUndoAction={handleUndoAction}
+          onDeleteActionOnly={handleDeleteActionOnly}
           onClearHistory={handleClearHistory}
         />
       )}
 
       {/* Gmail Bank Statement & Sync Hub Modal */}
       {isEmailHubModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
           <div 
-            className="relative w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+            className="relative w-full max-w-4xl max-h-[92vh] bg-white border border-slate-200 rounded-2xl shadow-xl flex flex-col overflow-hidden text-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0">
+            <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center text-sm font-black text-rose-600 shadow-md">
+                <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-sm font-black text-rose-600 shadow-xs">
                   G
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <span>Google Gmail Bank Statement & Spend Sync</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
                       Live OAuth Ready
                     </span>
                   </h3>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500">
                     Auto-ingest credit card swipes, parse PDF statements (with password support), and gift voucher deliveries
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsEmailHubModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* EmailSyncHub Content */}
-            <div className="p-4 overflow-y-auto flex-1">
+            <div className="p-4 overflow-y-auto flex-1 bg-white">
               <EmailSyncHub
                 alerts={alerts}
                 creditCards={creditCards}

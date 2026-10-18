@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import { CreditCard, GiftCard } from '../types';
+import { formatINR } from '../utils/formatters';
 import { 
   Zap, 
   Gift, 
-  CreditCard as CardIcon, 
-  ArrowRight, 
-  CheckCircle2, 
   ShoppingBag, 
   Plane, 
   Utensils, 
   Flame, 
-  Smartphone,
-  Sparkles,
-  Info
+  Smartphone, 
+  Sparkles, 
+  Info,
+  CreditCard as CardIcon
 } from 'lucide-react';
 
 interface CardOptimizerProps {
@@ -23,18 +22,18 @@ interface CardOptimizerProps {
 interface SpendScenario {
   id: string;
   name: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   category: string;
   defaultAmount: number;
 }
 
 const SCENARIOS: SpendScenario[] = [
-  { id: 'amazon', name: 'Amazon India Shopping', icon: ShoppingBag, category: 'Shopping', defaultAmount: 5000 },
-  { id: 'flipkart', name: 'Flipkart Electronics/Fashion', icon: ShoppingBag, category: 'Shopping', defaultAmount: 4000 },
-  { id: 'food', name: 'Swiggy / Zomato Dining', icon: Utensils, category: 'Food & Dining', defaultAmount: 1200 },
-  { id: 'croma', name: 'Croma / Reliance Digital Tech', icon: Smartphone, category: 'Electronics', defaultAmount: 15000 },
-  { id: 'flights', name: 'Flight Bookings (Indigo/Vistara)', icon: Plane, category: 'Travel', defaultAmount: 12000 },
-  { id: 'fuel', name: 'Petrol / Diesel Fuel', icon: Flame, category: 'Fuel', defaultAmount: 3000 },
+  { id: 'amazon', name: 'Amazon India', icon: ShoppingBag, category: 'Shopping', defaultAmount: 5000 },
+  { id: 'flipkart', name: 'Flipkart Online', icon: ShoppingBag, category: 'Shopping', defaultAmount: 4000 },
+  { id: 'food', name: 'Swiggy / Zomato', icon: Utensils, category: 'Food & Dining', defaultAmount: 1200 },
+  { id: 'croma', name: 'Croma / Reliance Tech', icon: Smartphone, category: 'Electronics', defaultAmount: 15000 },
+  { id: 'flights', name: 'Flight Bookings', icon: Plane, category: 'Travel', defaultAmount: 12000 },
+  { id: 'fuel', name: 'Petrol / Diesel', icon: Flame, category: 'Fuel', defaultAmount: 3000 },
 ];
 
 export const CardOptimizer: React.FC<CardOptimizerProps> = ({ creditCards, giftCards }) => {
@@ -80,7 +79,7 @@ export const CardOptimizer: React.FC<CardOptimizerProps> = ({ creditCards, giftC
     } else if (card.cardName.includes('Atlas')) {
       if (scenario.id === 'flights') {
         returnPercent = 10.0; // 5 EDGE Miles = 10 Partner Miles (Accor/ITC)
-        strategyDesc = 'Direct airline booking gives 5 EDGE Miles per ₹100 (20% transfer to Accor ALL).';
+        strategyDesc = 'Direct airline booking gives 5 EDGE Miles per ₹100 (transfer to Accor ALL).';
       } else if (['amazon', 'flipkart', 'croma'].includes(scenario.id)) {
         returnPercent = 6.0;
         strategyDesc = 'Buy voucher via GrabDeals / Gyftr for accelerated EDGE Miles.';
@@ -114,18 +113,20 @@ export const CardOptimizer: React.FC<CardOptimizerProps> = ({ creditCards, giftC
   const bestCard = recommendations[0];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       
-      {/* Intro */}
-      <div>
-        <h2 className="text-base font-bold text-white flex items-center gap-2">
-          <Zap className="w-5 h-5 text-amber-400" />
-          <span>Smart Card & Voucher Swipe Optimizer</span>
+      {/* 1. Header */}
+      <div className="pb-2 border-b border-slate-200">
+        <h2 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+          <Zap className="w-4 h-4 text-slate-900" />
+          <span>Card & Voucher Swipe Optimizer</span>
         </h2>
-        <p className="text-xs text-slate-400">Maximize Indian reward points, Gyftr multipliers, and offline vault balances before spending</p>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Maximize Indian reward points, Gyftr multipliers, and offline vault balances before spending
+        </p>
       </div>
 
-      {/* Spend Scenario Selectors */}
+      {/* 2. Spend Scenario Selectors */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {SCENARIOS.map(sc => {
           const Icon = sc.icon;
@@ -137,130 +138,138 @@ export const CardOptimizer: React.FC<CardOptimizerProps> = ({ creditCards, giftC
                 setSelectedScenarioId(sc.id);
                 setCustomAmount(sc.defaultAmount);
               }}
-              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between h-24 ${
+              className={`p-3 rounded-xl border text-left transition-colors cursor-pointer flex flex-col justify-between h-22 ${
                 isSelected
-                  ? 'bg-amber-950/40 border-amber-500 shadow-md ring-1 ring-amber-500 text-amber-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <Icon className={`w-5 h-5 ${isSelected ? 'text-amber-400' : 'text-slate-500'}`} />
+              <Icon className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-slate-400'}`} />
               <div>
-                <span className="text-[11px] font-bold block leading-tight text-white">{sc.name}</span>
-                <span className="text-[10px] text-slate-500">₹{sc.defaultAmount.toLocaleString('en-IN')} avg</span>
+                <span className={`text-xs font-semibold block leading-tight ${isSelected ? 'text-white' : 'text-slate-900'}`}>
+                  {sc.name}
+                </span>
+                <span className={`text-[10px] block mt-0.5 font-mono ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
+                  {formatINR(sc.defaultAmount)} avg
+                </span>
               </div>
             </button>
           );
         })}
       </div>
 
-      {/* Amount Slider / Input */}
-      <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      {/* 3. Amount Input Box */}
+      <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-semibold text-slate-300 block">Simulate Transaction Value</span>
-          <span className="text-[11px] text-slate-500">How much are you planning to spend?</span>
+          <span className="text-xs font-semibold text-slate-900 block">Planned Transaction Amount</span>
+          <span className="text-[11px] text-slate-500">Calculate exact return and voucher advantage</span>
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span className="text-slate-400 font-bold text-sm">₹</span>
+          <span className="text-slate-500 font-bold text-sm">₹</span>
           <input
             type="number"
             step="500"
             min="100"
             value={customAmount}
             onChange={(e) => setCustomAmount(parseFloat(e.target.value) || 0)}
-            className="w-36 px-3 py-1.5 bg-slate-800 border border-slate-700 focus:border-amber-500 focus:outline-none rounded-lg text-sm font-bold text-white"
+            className="w-36 px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-900 focus:outline-none rounded-lg text-sm font-bold text-slate-900 font-mono"
           />
         </div>
       </div>
 
-      {/* Step 1: Check Offline Gift Card Vault First! */}
+      {/* 4. Step 1: Check Offline Gift Card Vault First! */}
       {relevantGiftCard ? (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-slate-900 to-slate-950 border border-emerald-600/80 shadow-lg space-y-3">
+        <div className="p-5 rounded-xl bg-emerald-50/70 border border-emerald-200 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-emerald-400">
-              <Gift className="w-5 h-5 shrink-0" />
-              <span className="text-xs font-bold uppercase tracking-wider">Step 1 · Use Existing Vault Funds First!</span>
+            <div className="flex items-center gap-2 text-emerald-800">
+              <Gift className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider">Step 1 · Use Existing Vault Funds First</span>
             </div>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              100% Free Already Saved
+            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200">
+              Already Saved in Vault
             </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-4 rounded-lg border border-emerald-100">
             <div>
-              <h4 className="text-base font-bold text-white">{relevantGiftCard.brand} Gift Card Available</h4>
-              <p className="text-xs text-slate-400">
-                You have <span className="text-emerald-400 font-bold">₹{relevantGiftCard.currentBalance.toLocaleString('en-IN')}</span> remaining in your offline vault!
+              <h4 className="text-sm font-bold text-slate-900">{relevantGiftCard.brand} Gift Card Available</h4>
+              <p className="text-xs text-slate-600 mt-0.5">
+                You have <span className="text-emerald-700 font-bold font-mono">{formatINR(relevantGiftCard.currentBalance)}</span> ready in your offline vault.
               </p>
               <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                Voucher Code: {relevantGiftCard.cardNumber} · PIN: {relevantGiftCard.pin}
+                Code: {relevantGiftCard.cardNumber} · PIN: {relevantGiftCard.pin}
               </p>
             </div>
 
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <span className="text-[11px] text-slate-400 block">Covers</span>
-              <span className="text-lg font-bold text-emerald-400">
-                ₹{Math.min(customAmount, relevantGiftCard.currentBalance).toLocaleString('en-IN')} of ₹{customAmount.toLocaleString('en-IN')}
+              <span className="text-base font-bold text-emerald-700 font-mono tabular-nums">
+                {formatINR(Math.min(customAmount, relevantGiftCard.currentBalance))} of {formatINR(customAmount)}
               </span>
             </div>
           </div>
         </div>
       ) : (
-        <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 flex items-center gap-2">
-          <Info className="w-4 h-4 text-slate-500 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-600 flex items-center gap-2 shadow-xs">
+          <Info className="w-4 h-4 text-slate-400 shrink-0" />
           <span>No unspent gift card found in your vault for {scenario.name}. Check the recommended swipe strategy below:</span>
         </div>
       )}
 
-      {/* Step 2: Best Credit Card Recommendation */}
+      {/* 5. Step 2: Best Credit Card Recommendation */}
       {bestCard && (
-        <div className="p-5 rounded-2xl bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 border border-amber-600/70 shadow-lg space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-amber-400">
-              <Sparkles className="w-5 h-5 shrink-0" />
-              <span className="text-xs font-bold uppercase tracking-wider">Top Recommendation for {scenario.name}</span>
+        <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-slate-900 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                Top Recommendation for {scenario.name}
+              </span>
             </div>
             <div className="text-right">
-              <span className="text-2xl font-black text-amber-300">
+              <span className="text-xl font-black text-slate-900 font-mono">
                 {bestCard.returnPercent}% Return
               </span>
             </div>
           </div>
 
-          <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800/80 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-xs font-semibold text-slate-400">{bestCard.card.bank}</span>
-              <h3 className="text-lg font-extrabold text-white">{bestCard.card.cardName} (••{bestCard.card.last4})</h3>
-              <p className="text-xs text-slate-300 leading-relaxed max-w-xl">
+              <h3 className="text-base font-bold text-slate-900">{bestCard.card.cardName} (••{bestCard.card.last4})</h3>
+              <p className="text-xs text-slate-600 leading-relaxed max-w-xl">
                 {bestCard.strategyDesc}
               </p>
             </div>
 
-            <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-right shrink-0">
-              <span className="text-[10px] uppercase font-semibold text-amber-400 block">Est. Rewards Value</span>
-              <span className="text-xl font-bold text-amber-300">
-                +₹{bestCard.estimatedSavings.toLocaleString('en-IN')}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-right shrink-0">
+              <span className="text-[10px] uppercase font-medium text-slate-500 block">Est. Rewards Value</span>
+              <span className="text-lg font-bold text-emerald-700 font-mono tabular-nums">
+                +{formatINR(bestCard.estimatedSavings)}
               </span>
-              <span className="text-[10px] text-slate-400 block mt-0.5">on ₹{customAmount.toLocaleString('en-IN')} spend</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5">on {formatINR(customAmount)} spend</span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Alternative Cards Ranked */}
+      {/* 6. Alternative Cards Ranked */}
       <div className="space-y-3">
-        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">All Cards in Your Wallet Ranked for this Spend</h4>
+        <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+          All Cards in Your Wallet Ranked for this Spend
+        </h4>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {recommendations.slice(1).map(rec => (
-            <div key={rec.card.id} className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs">
+            <div key={rec.card.id} className="p-3.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between text-xs shadow-xs">
               <div className="space-y-0.5">
-                <span className="font-bold text-white block">{rec.card.bank} {rec.card.cardName}</span>
-                <span className="text-slate-400 text-[11px] block">{rec.strategyDesc}</span>
+                <span className="font-semibold text-slate-900 block">{rec.card.bank.replace(' Bank', '')} {rec.card.cardName}</span>
+                <span className="text-slate-500 text-[11px] block">{rec.strategyDesc}</span>
               </div>
-              <div className="text-right shrink-0 ml-3">
-                <span className="font-bold text-slate-200 block">{rec.returnPercent}%</span>
-                <span className="text-slate-400 text-[10px] font-medium">+₹{rec.estimatedSavings}</span>
+              <div className="text-right shrink-0 ml-3 font-mono">
+                <span className="font-bold text-slate-900 block">{rec.returnPercent}%</span>
+                <span className="text-slate-500 text-[11px]">+{formatINR(rec.estimatedSavings)}</span>
               </div>
             </div>
           ))}

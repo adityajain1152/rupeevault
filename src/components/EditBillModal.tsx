@@ -4,7 +4,7 @@ import { X, CheckCircle2, RotateCcw, Calendar, AlertCircle } from 'lucide-react'
 
 interface EditBillModalProps {
   card: CreditCard;
-  isOpen: boolean;
+  isOpen?: boolean;
   onClose: () => void;
   onSave: (cardId: string, statementDue: number, minimumDue: number, currentSpend: number, billingDay: number, dueDay: number) => void;
   onUndoPayment?: (cardId: string) => void;
@@ -49,27 +49,27 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div 
-        className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden"
+        className="relative w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden text-slate-900"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <span>Edit Statement & Bill Dues</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-950 text-sky-400 border border-sky-800">
+              <span className="text-[10px] px-2 py-0.2 rounded-full bg-slate-200 text-slate-800 font-semibold">
                 {card.bank.replace(' Bank', '')} ••{card.last4}
               </span>
             </h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 mt-0.5">
               Update bill amounts, cycle spend, or revert accidental "Pay Bill"
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -78,10 +78,10 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           {card.lastBillPayment && (
-            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/60 flex items-center justify-between">
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between">
               <div>
-                <span className="text-[10px] uppercase font-semibold text-amber-400 block">Recent Payment Recorded</span>
-                <span className="font-bold text-amber-200 text-xs">
+                <span className="text-[10px] uppercase font-semibold text-amber-800 block">Recent Payment Recorded</span>
+                <span className="font-bold text-amber-950 text-xs">
                   ₹{card.lastBillPayment.amount.toLocaleString('en-IN')} paid on {new Date(card.lastBillPayment.paidAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                 </span>
               </div>
@@ -92,9 +92,9 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
                     onUndoPayment(card.id);
                     onClose();
                   }}
-                  className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                  className="px-2.5 py-1.5 rounded-md bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-semibold flex items-center gap-1 transition-colors shadow-xs cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3" />
+                  <RotateCcw className="w-3 h-3 text-amber-700" />
                   <span>Restore Bill</span>
                 </button>
               )}
@@ -104,13 +104,13 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
           {/* Statement Due Amount */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="font-semibold text-slate-200">
+              <label className="font-semibold text-slate-700">
                 Statement Due Amount (₹)
               </label>
               <button
                 type="button"
                 onClick={handleSetCurrentAsBill}
-                className="text-[10px] text-sky-400 hover:text-sky-300 font-medium"
+                className="text-[10px] text-sky-600 hover:text-sky-800 font-medium cursor-pointer"
               >
                 Set to current spend
               </button>
@@ -122,7 +122,7 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
               value={statementDue}
               onChange={(e) => setStatementDue(e.target.value)}
               placeholder="0"
-              className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-amber-500 focus:outline-none rounded-xl text-base font-bold text-amber-300"
+              className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-lg text-base font-bold text-amber-800 font-mono"
               required
             />
           </div>
@@ -130,8 +130,8 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
           {/* Minimum Due & Current Spend */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="font-semibold text-slate-300">
-                Minimum Amount Due (₹)
+              <label className="font-semibold text-slate-700">
+                Minimum Due (₹)
               </label>
               <input
                 type="number"
@@ -140,12 +140,12 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
                 value={minimumDue}
                 onChange={(e) => setMinimumDue(e.target.value)}
                 placeholder="0"
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-semibold text-white"
+                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-lg text-xs font-semibold text-slate-900 font-mono"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="font-semibold text-slate-300">
+              <label className="font-semibold text-slate-700">
                 Cycle Spend (₹)
               </label>
               <input
@@ -155,7 +155,7 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
                 value={currentSpend}
                 onChange={(e) => setCurrentSpend(e.target.value)}
                 placeholder="0"
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-semibold text-white"
+                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-lg text-xs font-semibold text-slate-900 font-mono"
               />
             </div>
           </div>
@@ -163,7 +163,7 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
           {/* Statement Date & Payment Due Date */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="font-medium text-slate-400">
+              <label className="font-medium text-slate-600">
                 Statement Date (Day)
               </label>
               <input
@@ -172,13 +172,13 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
                 max="31"
                 value={billingDay}
                 onChange={(e) => setBillingDay(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white"
+                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-lg text-xs text-slate-900"
               />
-              <span className="text-[10px] text-slate-500">e.g. 15th of month</span>
+              <span className="text-[10px] text-slate-400">e.g. 15th of month</span>
             </div>
 
             <div className="space-y-1">
-              <label className="font-medium text-slate-400">
+              <label className="font-medium text-slate-600">
                 Payment Due Date (Day)
               </label>
               <input
@@ -187,9 +187,9 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
                 max="31"
                 value={dueDay}
                 onChange={(e) => setDueDay(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-amber-400 font-semibold"
+                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-lg text-xs text-amber-800 font-semibold"
               />
-              <span className="text-[10px] text-slate-500">e.g. 5th of next month</span>
+              <span className="text-[10px] text-slate-400">e.g. 5th of next month</span>
             </div>
           </div>
 
@@ -198,31 +198,31 @@ export const EditBillModal: React.FC<EditBillModalProps> = ({
             <button
               type="button"
               onClick={handleClearDues}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
+              className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] transition-colors cursor-pointer"
             >
               Clear Bill (₹0)
             </button>
             <button
               type="button"
               onClick={() => setCurrentSpend('0')}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors"
+              className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] transition-colors cursor-pointer"
             >
               Reset Spend (₹0)
             </button>
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition-colors"
+              className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold transition-all shadow-md shadow-sky-950/40"
+              className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold transition-colors shadow-xs cursor-pointer"
             >
               Save Statement Bill
             </button>

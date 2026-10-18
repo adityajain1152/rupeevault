@@ -666,29 +666,195 @@ export function exportFullBackup(): string {
     giftCards: getStoredGiftCards(),
     transactions: getStoredTransactions(),
     alerts: getStoredAlerts(),
+    actions: getStoredActions(),
   };
   return JSON.stringify(data, null, 2);
 }
 
-export function importFullBackup(jsonString: string): boolean {
+export interface ImportInspectionResult {
+  isValid: boolean;
+  counts: {
+    creditCards: number;
+    giftCards: number;
+    transactions: number;
+    alerts: number;
+    actions: number;
+  };
+  parsedData: {
+    creditCards: CreditCard[];
+    giftCards: GiftCard[];
+    transactions: Transaction[];
+    alerts: EmailAlert[];
+    actions: AppAction[];
+  };
+  errorMessage?: string;
+}
+
+export function inspectBackupJson(jsonString: string): ImportInspectionResult {
+  const fallbackResult: ImportInspectionResult = {
+    isValid: false,
+    counts: { creditCards: 0, giftCards: 0, transactions: 0, alerts: 0, actions: 0 },
+    parsedData: { creditCards: [], giftCards: [], transactions: [], alerts: [], actions: [] },
+    errorMessage: 'Invalid JSON format or corrupted file.'
+  };
+
+  if (!jsonString || !jsonString.trim()) {
+    fallbackResult.errorMessage = 'The file is empty.';
+    return fallbackResult;
+  }
+
   try {
-    const parsed = JSON.parse(jsonString);
-    if (parsed.creditCards && Array.isArray(parsed.creditCards)) {
-      saveStoredCards(parsed.creditCards);
+    const raw = JSON.parse(jsonString.trim());
+    let cards: CreditCard[] = [];
+    let giftCards: GiftCard[] = [];
+    let txs: Transaction[] = [];
+    let alerts: EmailAlert[] = [];
+    let actions: AppAction[] = [];
+
+    // Case 1: Standard object or dictionary
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      if (Array.isArray(raw.creditCards)) cards = raw.creditCards;
+      else if (Array.isArray(raw.cards)) cards = raw.cards;
+      else if (Array.isArray(raw.credit_cards)) cards = raw.credit_cards;
+
+      if (Array.isArray(raw.giftCards)) giftCards = raw.giftCards;
+      else if (Array.isArray(raw.vouchers)) giftCards = raw.vouchers;
+      else if (Array.isArray(raw.gift_cards)) giftCards = raw.gift_cards;
+
+      if (Array.isArray(raw.transactions)) txs = raw.transactions;
+      else if (Array.isArray(raw.txs)) txs = raw.txs;
+
+      if (Array.isArray(raw.alerts)) alerts = raw.alerts;
+      else if (Array.isArray(raw.emails)) alerts = raw.emails;
+
+      if (Array.isArray(raw.actions)) actions = raw.actions;
+    } 
+    // Case 2: Direct array of items
+    else if (Array.isArray(raw)) {
+      raw.forEach(item => {
+        if (!item || typeof item !== 'object') return;
+        if ('creditLimit' in item || 'billingDay' in item) {
+          cards.push(item as CreditCard);
+        } else if ('originalBalance' in item || 'pin' in item) {
+          giftCards.push(item as GiftCard);
+        } else if ('merchant' in item && 'amount' in item) {
+          txs.push(item as Transaction);
+        } else if ('subject' in item && 'sender' in item) {
+          alerts.push(item as EmailAlert);
+        }
+      });
     }
-    if (parsed.giftCards && Array.isArray(parsed.giftCards)) {
-      saveStoredGiftCards(parsed.giftCards);
+
+    const totalItems = cards.length + giftCards.length + txs.length + alerts.length + actions.length;
+    if (totalItems === 0) {
+      return {
+        ...fallbackResult,
+        errorMessage: 'No RupeeVault credit cards, gift cards, or transactions found in this JSON file.'
+      };
     }
-    if (parsed.transactions && Array.isArray(parsed.transactions)) {
-      saveStoredTransactions(parsed.transactions);
+
+    return {
+      isValid: true,
+      counts: {
+        creditCards: cards.length,
+        giftCards: giftCards.length,
+        transactions: txs.length,
+        alerts: alerts.length,
+        actions: actions.length,
+      },
+      parsedData: {
+        creditCards: cards,
+        giftCards,
+        transactions: txs,
+        alerts,
+        actions,
+      }
+    };
+  } catch (err: any) {
+    return {
+      ...fallbackResult,
+      errorMessage: `JSON syntax error: ${err.message || 'Could not parse JSON'}`
+    };
+  }
+}
+
+export function importFullBackup(
+  jsonString: string, 
+  mode: 'replace' | 'merge' = 'replace'
+): { success: boolean; message: string; counts: { creditCards: number; giftCards: number; transactions: number; alerts: number } } {
+  const inspection = inspectBackupJson(jsonString);
+  if (!inspection.isValid) {
+    return {
+      success: false,
+      message: inspection.errorMessage || 'Invalid recovery file',
+      counts: { creditCards: 0, giftCards: 0, transactions: 0, alerts: 0 }
+    };
+  }
+
+  const { creditCards, giftCards, transactions, alerts, actions } = inspection.parsedData;
+
+  try {
+    if (mode === 'replace') {
+      if (creditCards.length > 0) saveStoredCards(creditCards);
+      if (giftCards.length > 0) saveStoredGiftCards(giftCards);
+      if (transactions.length > 0) saveStoredTransactions(transactions);
+      if (alerts.length > 0) saveStoredAlerts(alerts);
+      if (actions.length > 0) saveStoredActions(actions);
+    } else {
+      // Merge mode
+      if (creditCards.length > 0) {
+        const currentCards = getStoredCards();
+        const merged = [...currentCards];
+        creditCards.forEach(newCard => {
+          const idx = merged.findIndex(c => c.id === newCard.id || (c.bank === newCard.bank && c.last4 === newCard.last4));
+          if (idx >= 0) merged[idx] = newCard;
+          else merged.push(newCard);
+        });
+        saveStoredCards(merged);
+      }
+
+      if (giftCards.length > 0) {
+        const currentGcs = getStoredGiftCards();
+        const merged = [...currentGcs];
+        giftCards.forEach(newGc => {
+          const idx = merged.findIndex(g => g.id === newGc.id || g.cardNumber === newGc.cardNumber);
+          if (idx >= 0) merged[idx] = newGc;
+          else merged.push(newGc);
+        });
+        saveStoredGiftCards(merged);
+      }
+
+      if (transactions.length > 0) {
+        const currentTxs = getStoredTransactions();
+        const existingIds = new Set(currentTxs.map(t => t.id));
+        const newOnes = transactions.filter(t => !existingIds.has(t.id));
+        saveStoredTransactions([...newOnes, ...currentTxs]);
+      }
+
+      if (alerts.length > 0) {
+        const currentAlerts = getStoredAlerts();
+        const existingIds = new Set(currentAlerts.map(a => a.id));
+        const newOnes = alerts.filter(a => !existingIds.has(a.id));
+        saveStoredAlerts([...newOnes, ...currentAlerts]);
+      }
+
+      if (actions.length > 0) {
+        saveStoredActions([...actions, ...getStoredActions()].slice(0, 30));
+      }
     }
-    if (parsed.alerts && Array.isArray(parsed.alerts)) {
-      saveStoredAlerts(parsed.alerts);
-    }
-    return true;
-  } catch (e) {
-    console.error('Failed to import backup', e);
-    return false;
+
+    return {
+      success: true,
+      message: mode === 'replace' ? 'Vault successfully restored from JSON backup!' : 'Data successfully merged with your existing vault!',
+      counts: inspection.counts
+    };
+  } catch (err: any) {
+    console.error('Failed to restore backup', err);
+    return {
+      success: false,
+      message: `Failed to write data: ${err.message}`,
+      counts: inspection.counts
+    };
   }
 }
 

@@ -1,16 +1,14 @@
 import React, { useMemo } from 'react';
-import { CreditCard, Transaction, SpendCategory } from '../types';
+import { CreditCard, Transaction } from '../types';
+import { formatINR, formatINRCompact } from '../utils/formatters';
 import { 
   PieChart, 
   TrendingUp, 
-  Award, 
   ShieldCheck, 
   Target, 
   Gift, 
   ShoppingBag, 
-  Calendar,
-  Layers,
-  ArrowUpRight
+  Layers
 } from 'lucide-react';
 
 interface SpendAnalyticsProps {
@@ -41,7 +39,6 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
       percentage: grandTotal > 0 ? Math.round((data.total / grandTotal) * 100) : 0
     }));
 
-    // Sort descending by total amount
     list.sort((a, b) => b.total - a.total);
     return { list, grandTotal };
   }, [transactions]);
@@ -77,199 +74,222 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
       .slice(0, 5);
   }, [transactions]);
 
-  // Category Color helper
   const getCategoryColor = (cat: string) => {
     switch (cat) {
-      case 'Gift Cards': return 'bg-amber-400';
-      case 'E-Commerce': return 'bg-sky-400';
-      case 'Dining & Food': return 'bg-orange-400';
-      case 'Electronics': return 'bg-teal-400';
-      case 'Travel': return 'bg-indigo-400';
-      case 'Groceries': return 'bg-emerald-400';
-      case 'Fashion': return 'bg-pink-400';
-      case 'Fuel': return 'bg-rose-400';
+      case 'Gift Cards': return 'bg-amber-500';
+      case 'E-Commerce': return 'bg-blue-500';
+      case 'Dining & Food': return 'bg-orange-500';
+      case 'Electronics': return 'bg-indigo-500';
+      case 'Travel': return 'bg-sky-500';
+      case 'Groceries': return 'bg-emerald-500';
+      case 'Fashion': return 'bg-pink-500';
+      case 'Fuel': return 'bg-rose-500';
       default: return 'bg-slate-400';
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       
-      {/* Header */}
-      <div>
-        <h2 className="text-base font-bold text-white">Spend Analytics & Milestone Quests</h2>
-        <p className="text-xs text-slate-400">Deep insights into category patterns, rewards optimization, and annual targets</p>
+      {/* 1. Header */}
+      <div className="pb-2 border-b border-slate-200">
+        <h2 className="text-base font-bold text-slate-900 tracking-tight">
+          Spend Analytics & Milestones
+        </h2>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Category distributions, card limits utilization, and annual milestone progress
+        </p>
       </div>
 
-      {/* Top 3 KPI stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        
-        <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Grand Total Tracked Spend</span>
-            <TrendingUp className="w-4 h-4 text-sky-400" />
+      {/* 2. Top Summary Metrics */}
+      <section aria-label="Analytics Overview">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span className="font-medium">Total Tracked Swipes</span>
+              <TrendingUp className="w-4 h-4 text-slate-400" />
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+                {formatINR(categoryStats.grandTotal)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Across {transactions.length} recorded transactions
+              </div>
+            </div>
           </div>
-          <div className="mt-2 text-2xl font-bold text-white">
-            ₹{categoryStats.grandTotal.toLocaleString('en-IN')}
+
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span className="font-medium">Voucher Routed Spend</span>
+              <Gift className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+                {categoryStats.grandTotal > 0
+                  ? `${Math.round(((categoryStats.list.find(c => c.category === 'Gift Cards')?.total || 0) / categoryStats.grandTotal) * 100)}%`
+                  : '0%'}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Routed via accelerated vouchers for high rewards
+              </div>
+            </div>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
-            Across {transactions.length} recorded swipes & alerts
+
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span className="font-medium">Credit Health Status</span>
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-bold tracking-tight text-emerald-700">
+                Optimal (&lt;30%)
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Maintains favorable CIBIL / Experian scores
+              </div>
+            </div>
           </div>
+
         </div>
+      </section>
 
-        <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Gift Card Optimization Share</span>
-            <Gift className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-amber-300">
-            {categoryStats.grandTotal > 0
-              ? `${Math.round(((categoryStats.list.find(c => c.category === 'Gift Cards')?.total || 0) / categoryStats.grandTotal) * 100)}%`
-              : '0%'}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">
-            Of total spend routed via high-reward vouchers
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>RBI Credit Health Gauge</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-400">
-            Healthy (&lt;30%)
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">
-            Maintains excellent CIBIL / Experian scores
-          </div>
-        </div>
-
-      </div>
-
-      {/* Category Breakdown & Top Merchants */}
+      {/* 3. Category Breakdown & Top Merchants */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Category Spend Distribution */}
-        <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <PieChart className="w-4 h-4 text-sky-400" />
+        <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <PieChart className="w-4 h-4 text-slate-500" />
               <span>Spend by Category</span>
             </h3>
-            <span className="text-xs text-slate-500">{categoryStats.list.length} Categories</span>
+            <span className="text-xs text-slate-400 font-mono">{categoryStats.list.length} Categories</span>
           </div>
 
           <div className="space-y-3">
-            {categoryStats.list.map(item => (
-              <div key={item.category} className="space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-medium text-slate-200">{item.category}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white">₹{item.total.toLocaleString('en-IN')}</span>
-                    <span className="text-slate-500 text-[11px] w-8 text-right">{item.percentage}%</span>
+            {categoryStats.list.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">No category data yet.</p>
+            ) : (
+              categoryStats.list.map(item => (
+                <div key={item.category} className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-medium text-slate-700">{item.category}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900 font-mono tabular-nums">{formatINR(item.total)}</span>
+                      <span className="text-slate-400 text-xs w-8 text-right font-mono">{item.percentage}%</span>
+                    </div>
+                  </div>
+                  <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${getCategoryColor(item.category)}`}
+                      style={{ width: `${item.percentage}%` }}
+                    />
                   </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${getCategoryColor(item.category)}`}
-                    style={{ width: `${item.percentage}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
-        {/* Top Merchants & Spend Distribution */}
-        <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-emerald-400" />
-              <span>Top Merchants Spent At</span>
-            </h3>
-            <span className="text-xs text-slate-500">Highest Volume</span>
+        {/* Top Merchants */}
+        <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-4 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-slate-500" />
+                <span>Top Merchants</span>
+              </h3>
+              <span className="text-xs text-slate-400 font-mono">By Spend Volume</span>
+            </div>
+
+            <div className="space-y-2 mt-4">
+              {topMerchants.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">No merchant swipes recorded yet.</p>
+              ) : (
+                topMerchants.map((m, idx) => (
+                  <div key={m.merchant} className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-5 h-5 rounded-full bg-white text-slate-600 border border-slate-200 flex items-center justify-center font-bold text-[10px]">
+                        {idx + 1}
+                      </span>
+                      <span className="font-semibold text-slate-900">{m.merchant}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-bold text-slate-900 font-mono tabular-nums">{formatINR(m.amount)}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
 
-          <div className="space-y-2.5">
-            {topMerchants.map((m, idx) => (
-              <div key={m.merchant} className="p-3 bg-slate-950/60 border border-slate-800 rounded-xl flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center font-bold text-[10px]">
-                    {idx + 1}
-                  </span>
-                  <span className="font-bold text-white">{m.merchant}</span>
-                </div>
-                <div className="text-right">
-                  <span className="font-bold text-sky-400">₹{m.amount.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-2 text-[11px] text-slate-500">
-            Tip: Routing Amazon & Flipkart spends via Gyftr SmartBuy unlocks 5X accelerated points instead of direct swipe!
+          <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500">
+            Tip: Routing Amazon & Flipkart spends via Gyftr SmartBuy unlocks 5X accelerated reward points over direct swipe.
           </div>
         </div>
 
       </div>
 
-      {/* Spend & Limits by Card */}
-      <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Layers className="w-4 h-4 text-indigo-400" />
-            <span>Card-by-Card Spend & Limits Utilization</span>
+      {/* 4. Card-by-Card Spend & Limits Utilization */}
+      <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-4">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-slate-500" />
+            <span>Card-by-Card Utilization</span>
           </h3>
-          <span className="text-xs text-slate-500">Per-Card Breakdown</span>
+          <span className="text-xs text-slate-400 font-mono">{cardStats.length} Cards</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cardStats.map(({ card, totalSpend, pointsEarned, utilization, txCount }) => (
-            <div key={card.id} className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3 text-xs">
+          {cardStats.map(({ card, utilization }) => (
+            <div key={card.id} className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200/90 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="font-bold text-white block">{card.bank} {card.cardName}</span>
+                  <span className="font-bold text-slate-900 block">{card.bank.replace(' Bank', '')} {card.cardName}</span>
                   <span className="text-[11px] text-slate-500 font-mono">••{card.last4}</span>
                 </div>
-                <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                  utilization <= 30 ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'
+                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
+                  utilization <= 30 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}>
                   {utilization}% Used
                 </span>
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-slate-400">
+                <div className="flex justify-between text-slate-500 text-xs">
                   <span>Current Spend:</span>
-                  <span className="font-bold text-white">₹{card.currentSpend.toLocaleString('en-IN')}</span>
+                  <span className="font-bold text-slate-900 font-mono">{formatINR(card.currentSpend)}</span>
                 </div>
-                <div className="flex justify-between text-slate-500 text-[11px]">
+                <div className="flex justify-between text-slate-400 text-[11px]">
                   <span>Total Limit:</span>
-                  <span>₹{card.creditLimit.toLocaleString('en-IN')}</span>
+                  <span className="font-mono">{formatINR(card.creditLimit)}</span>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
+                <div className="w-full bg-slate-200 rounded-full h-1 mt-1 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${utilization <= 30 ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                    className={`h-full rounded-full ${utilization <= 30 ? 'bg-emerald-600' : 'bg-amber-500'}`}
                     style={{ width: `${Math.min(100, utilization)}%` }}
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Rewards in Wallet:</span>
-                <span className="font-bold text-sky-400">{card.rewardPointsBalance.toLocaleString('en-IN')} pts</span>
+              <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">Rewards Balance:</span>
+                <span className="font-bold text-slate-900 font-mono">
+                  {card.rewardPointsBalance.toLocaleString('en-IN')} {card.rewardType === 'cashback' ? '₹' : 'pts'}
+                </span>
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Ongoing Milestone Quests */}
-      <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Target className="w-4 h-4 text-amber-400" />
+      {/* 5. Ongoing Milestone Quests */}
+      <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-4">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Target className="w-4 h-4 text-amber-600" />
             <span>Active Milestone Quests</span>
           </h3>
           <span className="text-xs text-slate-500">Track Fee Waivers & Bonus Vouchers</span>
@@ -281,30 +301,32 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
             const remainingToSpend = Math.max(0, milestone.targetAmount - milestone.currentSpend);
 
             return (
-              <div key={milestone.id} className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3 text-xs">
+              <div key={milestone.id} className="p-4 rounded-lg bg-slate-50/70 border border-slate-200 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold block">{card.bank} · {card.cardName}</span>
-                    <h4 className="font-bold text-white text-sm">{milestone.rewardDesc}</h4>
+                    <span className="text-[10px] text-slate-500 uppercase font-medium block">
+                      {card.bank.replace(' Bank', '')} · {card.cardName}
+                    </span>
+                    <h4 className="font-bold text-slate-900 text-sm mt-0.5">{milestone.rewardDesc}</h4>
                   </div>
-                  <span className="text-amber-400 font-bold text-sm shrink-0">{percent}%</span>
+                  <span className="text-slate-900 font-bold text-sm shrink-0 font-mono">{percent}%</span>
                 </div>
 
-                <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className="bg-gradient-to-r from-amber-500 to-amber-400 h-full rounded-full transition-all duration-300"
+                    className="bg-slate-900 h-full rounded-full transition-all duration-300"
                     style={{ width: `${percent}%` }}
                   />
                 </div>
 
-                <div className="flex justify-between items-center text-[11px] text-slate-400">
-                  <span>Current: ₹{milestone.currentSpend.toLocaleString('en-IN')}</span>
-                  <span>Target: ₹{milestone.targetAmount.toLocaleString('en-IN')}</span>
+                <div className="flex justify-between items-center text-[11px] text-slate-500 font-mono">
+                  <span>Current: {formatINR(milestone.currentSpend)}</span>
+                  <span>Target: {formatINR(milestone.targetAmount)}</span>
                 </div>
 
-                <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-300 flex justify-between items-center">
+                <div className="p-2 rounded-md bg-white border border-slate-200 text-[11px] text-slate-600 flex justify-between items-center">
                   <span>Remaining spend to unlock:</span>
-                  <span className="font-bold text-amber-300">₹{remainingToSpend.toLocaleString('en-IN')}</span>
+                  <span className="font-bold text-slate-900 font-mono">{formatINR(remainingToSpend)}</span>
                 </div>
               </div>
             );
