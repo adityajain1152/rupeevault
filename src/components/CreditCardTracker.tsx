@@ -1,15 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { CreditCard, Transaction, SpendCategory } from '../types';
+import { CreditCard, Transaction, CardStatement } from '../types';
 import { TransactionModal } from './TransactionModal';
 import { CardModal } from './CardModal';
-import { EditBillModal } from './EditBillModal';
-import { formatINR, formatINRCompact, formatDateIndian, formatCardNumberMasked } from '../utils/formatters';
+import { StatementUploadModal } from './StatementUploadModal';
+import { PdfViewerModal } from './PdfViewerModal';
+import { formatINR, formatDateIndian, formatCardNumberMasked } from '../utils/formatters';
 import { 
   CreditCard as CardIcon, 
   Plus, 
-  Calendar, 
-  CheckCircle2, 
-  TrendingUp, 
   ShieldCheck, 
   Trash2, 
   Edit3, 
@@ -21,26 +19,22 @@ import {
   Check, 
   RotateCcw, 
   FileText, 
-  Clock, 
-  Mail,
   Upload,
-  ArrowRight,
-  Sparkles,
-  AlertCircle
+  Lock,
+  FileUp
 } from 'lucide-react';
 
 interface CreditCardTrackerProps {
   creditCards: CreditCard[];
   transactions: Transaction[];
+  statements: CardStatement[];
   onSaveCard: (card: CreditCard) => void;
   onDeleteCard: (cardId: string) => void;
   onSaveTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (txId: string) => void;
   onToggleTxBilled?: (txId: string) => void;
-  onPayBill: (cardId: string) => void;
-  onUndoPayBill: (cardId: string) => void;
-  onUpdateBill: (cardId: string, statementDue: number, minimumDue: number, currentSpend: number, billingDay: number, dueDay: number) => void;
-  onOpenEmailHub: () => void;
+  onSaveStatement: (statement: CardStatement, importedTransactions: Transaction[]) => void;
+  onDeleteStatement: (statementId: string) => void;
   onOpenActions: () => void;
   actionsCount: number;
   onOpenBackup?: () => void;
@@ -49,15 +43,14 @@ interface CreditCardTrackerProps {
 export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
   creditCards,
   transactions,
+  statements,
   onSaveCard,
   onDeleteCard,
   onSaveTransaction,
   onDeleteTransaction,
   onToggleTxBilled,
-  onPayBill,
-  onUndoPayBill,
-  onUpdateBill,
-  onOpenEmailHub,
+  onSaveStatement,
+  onDeleteStatement,
   onOpenActions,
   actionsCount,
   onOpenBackup,
@@ -74,8 +67,10 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
   const [isCardModalOpen, setIsCardModalOpen] = useState(false);
   const [cardToEdit, setCardToEdit] = useState<CreditCard | null>(null);
-  const [cardForEditBill, setCardForEditBill] = useState<CreditCard | null>(null);
   const [defaultTxCardId, setDefaultTxCardId] = useState<string | undefined>(undefined);
+  const [isUploadStatementOpen, setIsUploadStatementOpen] = useState(false);
+  const [defaultStatementCardId, setDefaultStatementCardId] = useState<string | undefined>(undefined);
+  const [activePdfStatement, setActivePdfStatement] = useState<CardStatement | null>(null);
 
   // Vault credentials reveal & copy state
   const [revealedCardIds, setRevealedCardIds] = useState<Record<string, boolean>>({});
@@ -97,25 +92,16 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
   // Overall financial calculations
   const totalStats = useMemo(() => {
     let totalLimit = 0;
-    let totalSpend = 0;
-    let totalStatementDue = 0;
     let totalPointsValue = 0;
 
     creditCards.forEach(c => {
       totalLimit += c.creditLimit;
-      totalSpend += c.currentSpend;
-      totalStatementDue += c.statementDueAmount || 0;
       totalPointsValue += (c.rewardPointsBalance || 0) * (c.rewardPointValueInInr || 1.0);
     });
 
-    const overallUtilization = totalLimit > 0 ? (totalSpend / totalLimit) * 100 : 0;
-
     return {
       totalLimit,
-      totalSpend,
-      totalStatementDue,
       totalPointsValue,
-      overallUtilization: Math.round(overallUtilization)
     };
   }, [creditCards]);
 
@@ -124,6 +110,12 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
     if (selectedCardId === 'all') return null;
     return creditCards.find(c => c.id === selectedCardId) || null;
   }, [creditCards, selectedCardId]);
+
+  // Card-wise statements
+  const cardStatements = useMemo(() => {
+    if (selectedCardId === 'all') return statements;
+    return statements.filter(s => s.cardId === selectedCardId);
+  }, [statements, selectedCardId]);
 
   // Card-wise transactions & statement metrics
   const cardTxs = useMemo(() => {
@@ -138,14 +130,6 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
   const billedTxs = useMemo(() => {
     return cardTxs.filter(t => t.isBilled === true);
   }, [cardTxs]);
-
-  const unbilledTotal = useMemo(() => {
-    return unbilledTxs.reduce((sum, t) => sum + t.amount, 0);
-  }, [unbilledTxs]);
-
-  const billedTotal = useMemo(() => {
-    return billedTxs.reduce((sum, t) => sum + t.amount, 0);
-  }, [billedTxs]);
 
   // Filtered transactions for the ledger view
   const filteredTransactions = useMemo(() => {
@@ -179,55 +163,20 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
       
       {/* 1. Top Level Financial Health KPI Cards */}
       <section aria-label="Financial Summary">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           
-          {/* Cycle Spend */}
+          {/* Total Credit Limit */}
           <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span className="font-medium">Total Cycle Spend</span>
-              <TrendingUp className="w-4 h-4 text-slate-400" />
+              <span className="font-medium">Total Credit Limit</span>
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="mt-3">
               <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
-                {formatINR(totalStats.totalSpend)}
-              </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
-                <span>Limit: {formatINRCompact(totalStats.totalLimit)}</span>
-                <span className={`font-semibold ${totalStats.overallUtilization > 30 ? 'text-amber-600' : 'text-emerald-700'}`}>
-                  {totalStats.overallUtilization}% used
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Statement Dues Pending */}
-          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span className="font-medium">Statement Dues</span>
-              <Calendar className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="mt-3">
-              <div className={`text-2xl font-bold tracking-tight font-mono tabular-nums ${totalStats.totalStatementDue > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                {formatINR(totalStats.totalStatementDue)}
+                {formatINR(totalStats.totalLimit)}
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                {totalStats.totalStatementDue > 0 ? 'Outstanding across statement cycles' : 'All credit card bills paid'}
-              </div>
-            </div>
-          </div>
-
-          {/* Available Credit Pool */}
-          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span className="font-medium">Available Credit Buffer</span>
-              <ShieldCheck className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="mt-3">
-              <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
-                {formatINR(Math.max(0, totalStats.totalLimit - totalStats.totalSpend))}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                Across {creditCards.length} active credit cards
+                Across {creditCards.length} active credit card{creditCards.length === 1 ? '' : 's'}
               </div>
             </div>
           </div>
@@ -243,7 +192,23 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                 ~{formatINR(Math.round(totalStats.totalPointsValue))}
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                Redeemable for vouchers & travel
+                Redeemable for vouchers &amp; travel
+              </div>
+            </div>
+          </div>
+
+          {/* Uploaded Statement PDFs */}
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span className="font-medium">Uploaded Statements</span>
+              <FileText className="w-4 h-4 text-slate-400" />
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+                {statements.length} PDF{statements.length === 1 ? '' : 's'}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                {transactions.length} ledger transactions tracked
               </div>
             </div>
           </div>
@@ -259,7 +224,7 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
               Your Credit Cards
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Manage billing cycles, spend limits, and 1-click checkout credentials ({creditCards.length} Cards)
+              Manage credit limits, statement PDFs, and 1-click checkout credentials ({creditCards.length} Cards)
             </p>
           </div>
 
@@ -276,12 +241,16 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
             )}
 
             <button
-              onClick={onOpenEmailHub}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
-              title="Connect Gmail to sync alerts"
+              onClick={() => {
+                setDefaultStatementCardId(selectedCardId !== 'all' ? selectedCardId : creditCards[0]?.id);
+                setIsUploadStatementOpen(true);
+              }}
+              disabled={creditCards.length === 0}
+              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+              title="Manually upload a credit card statement PDF"
             >
-              <Mail className="w-3.5 h-3.5 text-slate-500" />
-              <span>Sync Gmail</span>
+              <FileUp className="w-3.5 h-3.5 text-slate-500" />
+              <span>Upload Statement PDF</span>
             </button>
 
             <button
@@ -336,8 +305,10 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {creditCards.map(card => {
               const isRevealed = revealedCardIds[card.id] || false;
-              const utilization = card.creditLimit > 0 ? (card.currentSpend / card.creditLimit) * 100 : 0;
-              const availableLimit = Math.max(0, card.creditLimit - card.currentSpend);
+              const thisCardStatements = statements.filter(s => s.cardId === card.id);
+              const hasCredentials = Boolean(
+                card.fullCardNumber || card.cvv || (card.expiryMonth && card.expiryYear)
+              );
 
               return (
                 <div
@@ -356,11 +327,11 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                         </span>
                       </div>
 
-                      {card.fullCardNumber && (
+                      {(card.fullCardNumber || card.cvv) && (
                         <button
                           type="button"
                           onClick={() => toggleRevealCard(card.id)}
-                          className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+                          className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
                           title={isRevealed ? "Hide Card Details" : "Reveal 16 Digits & CVV"}
                           aria-label="Toggle card details reveal"
                         >
@@ -369,8 +340,8 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                       )}
                     </div>
 
-                    <div className="mt-2 flex items-baseline justify-between">
-                      <div>
+                    <div className="mt-2 flex items-baseline justify-between gap-2">
+                      <div className="min-w-0">
                         <h3 className="text-sm font-semibold text-slate-900 truncate">
                           {card.cardName}
                         </h3>
@@ -384,7 +355,7 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                             <button
                               type="button"
                               onClick={() => copyToClipboard(card.fullCardNumber!.replace(/\s/g, ''), `num-${card.id}`)}
-                              className="text-slate-400 hover:text-slate-700 transition-colors"
+                              className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                               title="Copy 16-digit card number"
                             >
                               {copiedKey === `num-${card.id}` ? (
@@ -397,31 +368,11 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                         </div>
                       </div>
 
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 uppercase font-medium block">Available</span>
-                        <span className="text-xs font-semibold text-emerald-700 font-mono tabular-nums">
-                          {formatINR(availableLimit)}
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] text-slate-400 uppercase font-medium block">Credit Limit</span>
+                        <span className="text-sm font-bold text-slate-900 font-mono tabular-nums">
+                          {formatINR(card.creditLimit)}
                         </span>
-                      </div>
-                    </div>
-
-                    {/* Spend Utilization Bar */}
-                    <div className="mt-3">
-                      <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            utilization <= 30
-                              ? 'bg-emerald-600'
-                              : utilization <= 50
-                              ? 'bg-amber-500'
-                              : 'bg-rose-600'
-                          }`}
-                          style={{ width: `${Math.min(100, utilization)}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between items-center text-[10px] text-slate-500 mt-1">
-                        <span>Spend: {formatINR(card.currentSpend)}</span>
-                        <span>{Math.round(utilization)}% of {formatINRCompact(card.creditLimit)}</span>
                       </div>
                     </div>
                   </div>
@@ -430,96 +381,75 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                   <div className="p-4 space-y-3 flex-1 flex flex-col justify-between text-xs">
                     
                     {/* Billing Cycle Indicators */}
-                    <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
+                    <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
                       <div>
                         <span className="text-[10px] text-slate-400 uppercase font-medium block">Statement Day</span>
                         <span className="font-semibold text-slate-900">{card.billingDay}th of month</span>
                       </div>
                       <div>
                         <span className="text-[10px] text-slate-400 uppercase font-medium block">Payment Due</span>
-                        <span className="font-semibold text-amber-700">{card.dueDay}th of month</span>
+                        <span className="font-semibold text-slate-900">{card.dueDay}th of month</span>
                       </div>
                     </div>
 
-                    {/* Statement Amount Due Banner with Undo & Edit Capability */}
-                    {card.statementDueAmount > 0 ? (
-                      <div className="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200 flex items-center justify-between gap-2">
-                        <div>
-                          <span className="text-[10px] uppercase font-bold text-amber-800 tracking-wider block">Statement Due</span>
-                          <span className="font-bold text-amber-900 text-sm font-mono tabular-nums">
-                            {formatINR(card.statementDueAmount)}
-                          </span>
-                          {card.minimumDue > 0 && (
-                            <span className="text-[10px] text-slate-500 block">Min: {formatINR(card.minimumDue)}</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => setCardForEditBill(card)}
-                            className="p-1.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium transition-colors"
-                            title="Edit statement due amount"
-                          >
-                            <Edit3 className="w-3.5 h-3.5 text-slate-600" />
-                          </button>
-                          <button
-                            onClick={() => onPayBill(card.id)}
-                            className="px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-xs cursor-pointer"
-                            title="Mark bill as paid (you can undo anytime)"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Pay Bill</span>
-                          </button>
-                        </div>
-                      </div>
-                    ) : card.lastBillPayment ? (
-                      <div className="p-2.5 rounded-lg bg-emerald-50/80 border border-emerald-200 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <div className="min-w-0">
-                            <span className="text-xs font-semibold text-emerald-900 block truncate">
-                              Paid {formatINR(card.lastBillPayment.amount)}
-                            </span>
-                            <span className="text-[10px] text-slate-500 block truncate">
-                              Cleared on {formatDateIndian(card.lastBillPayment.paidAt, { showYear: false })}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => onUndoPayBill(card.id)}
-                            className="px-2 py-1 rounded-md bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-semibold flex items-center gap-1 transition-colors shadow-xs cursor-pointer"
-                            title="Undo this payment and restore statement dues"
-                          >
-                            <RotateCcw className="w-3 h-3 text-amber-700" />
-                            <span>Undo</span>
-                          </button>
-                          <button
-                            onClick={() => setCardForEditBill(card)}
-                            className="p-1 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs transition-colors"
-                            title="Edit Statement Bill"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-slate-600">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>No pending cycle dues</span>
-                        </div>
+                    {/* Per-Card Statement PDF Archive & Manual Upload */}
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                          <FileText className="w-3 h-3 text-slate-400" />
+                          <span>Statement PDFs ({thisCardStatements.length})</span>
+                        </span>
                         <button
-                          onClick={() => setCardForEditBill(card)}
-                          className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                          type="button"
+                          onClick={() => {
+                            setDefaultStatementCardId(card.id);
+                            setIsUploadStatementOpen(true);
+                          }}
+                          className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          title={`Upload statement PDF for ${card.cardName}`}
                         >
-                          <Edit3 className="w-3 h-3 text-slate-500" />
-                          <span>Set Bill</span>
+                          <FileUp className="w-3 h-3 text-slate-500" />
+                          <span>Upload PDF</span>
                         </button>
                       </div>
-                    )}
+
+                      {thisCardStatements.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {thisCardStatements.slice(0, 3).map(stmt => (
+                            <button
+                              key={stmt.id}
+                              type="button"
+                              onClick={() => setActivePdfStatement(stmt)}
+                              className="px-2 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-medium text-slate-800 flex items-center gap-1 transition-colors cursor-pointer max-w-full"
+                              title={`Open ${stmt.fileName}`}
+                            >
+                              {stmt.isPasswordProtected ? (
+                                <Lock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                              ) : (
+                                <FileText className="w-2.5 h-2.5 text-slate-500 shrink-0" />
+                              )}
+                              <span className="truncate">{stmt.statementMonth}</span>
+                            </button>
+                          ))}
+                          {thisCardStatements.length > 3 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCardId(card.id)}
+                              className="px-2 py-1 rounded-md text-[10px] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                            >
+                              +{thisCardStatements.length - 3} more
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-400">
+                          No PDFs attached yet. Upload monthly bank statements here.
+                        </p>
+                      )}
+                    </div>
 
                     {/* Rewards & Gyftr Multiplier Info */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
                       <span>Reward Balance:</span>
                       <span className="font-semibold text-slate-900 font-mono">
                         {card.rewardPointsBalance.toLocaleString('en-IN')} {card.rewardType === 'cashback' ? '₹' : 'pts'}
@@ -531,28 +461,30 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                       </span>
                     </div>
 
-                    {/* Stored Credentials Vault Strip (1-Click Copy) */}
-                    {card.fullCardNumber && (
+                    {/* Stored Credentials Vault Strip (1-Click Copy for 16 Digits, CVV, & Expiry) */}
+                    {hasCredentials && (
                       <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(card.fullCardNumber!.replace(/\s/g, ''), `card-${card.id}`)}
-                          className="py-0.5 px-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-mono flex items-center gap-1 transition-colors"
-                          title="Copy 16 Digits"
-                        >
-                          {copiedKey === `card-${card.id}` ? (
-                            <Check className="w-3 h-3 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3 h-3 text-slate-400" />
-                          )}
-                          <span>{copiedKey === `card-${card.id}` ? 'Copied' : '16 Digits'}</span>
-                        </button>
+                        {card.fullCardNumber && (
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(card.fullCardNumber!.replace(/\s/g, ''), `card-${card.id}`)}
+                            className="py-0.5 px-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-mono flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Copy 16 Digits"
+                          >
+                            {copiedKey === `card-${card.id}` ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3 text-slate-400" />
+                            )}
+                            <span>{copiedKey === `card-${card.id}` ? 'Copied' : '16 Digits'}</span>
+                          </button>
+                        )}
 
                         {card.cvv && (
                           <button
                             type="button"
                             onClick={() => copyToClipboard(card.cvv!, `cvv-${card.id}`)}
-                            className="py-0.5 px-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-mono flex items-center gap-1 transition-colors"
+                            className="py-0.5 px-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-mono flex items-center gap-1 transition-colors cursor-pointer"
                             title="Copy CVV"
                           >
                             {copiedKey === `cvv-${card.id}` ? (
@@ -560,14 +492,24 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                             ) : (
                               <Copy className="w-3 h-3 text-slate-400" />
                             )}
-                            <span>CVV: {isRevealed ? card.cvv : '•••'}</span>
+                            <span>{copiedKey === `cvv-${card.id}` ? 'Copied CVV' : `CVV: ${isRevealed ? card.cvv : '•••'}`}</span>
                           </button>
                         )}
 
                         {card.expiryMonth && card.expiryYear && (
-                          <span className="py-0.5 px-2 rounded bg-slate-100 text-slate-500 font-mono text-[10px]">
-                            {card.expiryMonth}/{card.expiryYear}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(`${card.expiryMonth}/${card.expiryYear}`, `exp-${card.id}`)}
+                            className="py-0.5 px-2 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-mono flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Copy Expiry Date (MM/YY)"
+                          >
+                            {copiedKey === `exp-${card.id}` ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3 text-slate-400" />
+                            )}
+                            <span>{copiedKey === `exp-${card.id}` ? 'Copied Exp' : `${card.expiryMonth}/${card.expiryYear}`}</span>
+                          </button>
                         )}
                       </div>
                     )}
@@ -590,7 +532,7 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                           setCardToEdit(card);
                           setIsCardModalOpen(true);
                         }}
-                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         title="Edit Card Limits & Milestones"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -602,7 +544,7 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
                             onDeleteCard(card.id);
                           }
                         }}
-                        className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                         title="Delete Card"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -633,11 +575,15 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
 
           <div className="flex items-center gap-2">
             <button
-              onClick={onOpenEmailHub}
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
+              onClick={() => {
+                setDefaultStatementCardId(selectedCardId !== 'all' ? selectedCardId : creditCards[0]?.id);
+                setIsUploadStatementOpen(true);
+              }}
+              disabled={creditCards.length === 0}
+              className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1.5 disabled:opacity-50"
             >
-              <Mail className="w-3.5 h-3.5 text-slate-500" />
-              <span>Gmail Bank Sync</span>
+              <FileUp className="w-3.5 h-3.5 text-slate-500" />
+              <span>Upload Statement PDF</span>
             </button>
 
             <button
@@ -679,7 +625,9 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
               >
                 <span>{c.bank.replace(' Bank', '')} {c.cardName}</span>
                 <span className="font-mono text-[11px] opacity-70">••{c.last4}</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                }`}>
                   {count}
                 </span>
               </button>
@@ -687,44 +635,79 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
           })}
         </div>
 
-        {/* Statement Status Summary Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs">
+        {/* Card Limit & Uploaded Statements Summary Strip */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs">
           <div>
-            <span className="text-[10px] text-slate-400 uppercase font-medium block">Unbilled Spends (Current Cycle)</span>
+            <span className="text-[10px] text-slate-400 uppercase font-medium block">Credit Limit</span>
             <span className="text-base font-bold text-slate-900 font-mono tabular-nums block mt-0.5">
-              {formatINR(unbilledTotal)}
+              {formatINR(currentCard ? currentCard.creditLimit : totalStats.totalLimit)}
             </span>
             <span className="text-[11px] text-slate-500">
-              {unbilledTxs.length} transactions pending next statement
+              {currentCard ? `${currentCard.bank.replace(' Bank', '')} ••${currentCard.last4}` : `Combined across ${creditCards.length} cards`}
             </span>
           </div>
 
-          <div className="border-t sm:border-t-0 sm:border-l border-slate-100 sm:pl-3.5 pt-2 sm:pt-0">
-            <span className="text-[10px] text-slate-400 uppercase font-medium block">Statement Due Amount</span>
-            <span className="text-base font-bold text-amber-700 font-mono tabular-nums block mt-0.5">
-              {formatINR(currentCard ? currentCard.statementDueAmount : totalStats.totalStatementDue)}
-            </span>
-            <span className="text-[11px] text-slate-500">
-              {currentCard ? `Due on ${currentCard.dueDay}th of month` : 'Cumulative across cards'}
-            </span>
+          <div className="border-t md:border-t-0 md:border-l border-slate-100 md:pl-3.5 pt-2 md:pt-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-slate-400 uppercase font-medium block">
+                Statement PDFs ({cardStatements.length})
+              </span>
+              {creditCards.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDefaultStatementCardId(selectedCardId !== 'all' ? selectedCardId : creditCards[0]?.id);
+                    setIsUploadStatementOpen(true);
+                  }}
+                  className="text-[11px] font-semibold text-slate-700 hover:text-slate-900 underline cursor-pointer"
+                >
+                  + Upload PDF
+                </button>
+              )}
+            </div>
+            {cardStatements.length > 0 ? (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {cardStatements.slice(0, 4).map(stmt => (
+                  <button
+                    key={stmt.id}
+                    type="button"
+                    onClick={() => setActivePdfStatement(stmt)}
+                    className="px-2 py-0.5 rounded bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                    title={`View ${stmt.fileName}`}
+                  >
+                    {stmt.isPasswordProtected ? (
+                      <Lock className="w-3 h-3 text-amber-600" />
+                    ) : (
+                      <FileText className="w-3 h-3 text-slate-500" />
+                    )}
+                    <span>{stmt.statementMonth}</span>
+                    {!currentCard && (
+                      <span className="text-[10px] text-slate-400 font-mono">••{stmt.last4}</span>
+                    )}
+                  </button>
+                ))}
+                {cardStatements.length > 4 && (
+                  <span className="text-[11px] text-slate-500 self-center">
+                    +{cardStatements.length - 4} more
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 mt-1">
+                No PDFs uploaded {currentCard ? 'for this card' : 'yet'}.
+              </p>
+            )}
           </div>
 
-          <div className="border-t sm:border-t-0 sm:border-l border-slate-100 sm:pl-3.5 pt-2 sm:pt-0 flex items-center justify-between">
+          <div className="border-t md:border-t-0 md:border-l border-slate-100 md:pl-3.5 pt-2 md:pt-0 flex items-center justify-between">
             <div>
               <span className="text-[10px] text-slate-400 uppercase font-medium block">Statement Cycle</span>
               <span className="text-xs font-semibold text-slate-900 block mt-0.5">
-                {currentCard ? `Generates on ${currentCard.billingDay}th` : 'Individual card cycles'}
+                {currentCard
+                  ? `Generates ${currentCard.billingDay}th · Due ${currentCard.dueDay}th`
+                  : 'Select a card to view billing schedule'}
               </span>
             </div>
-            {currentCard && (
-              <button
-                onClick={() => setCardForEditBill(currentCard)}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-md text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <Edit3 className="w-3 h-3" />
-                <span>Edit Bill</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -798,18 +781,32 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
               <FileText className="w-8 h-8 text-slate-300 mx-auto" />
               <p className="font-semibold text-slate-700">No Transactions Found</p>
               <p className="text-slate-400 max-w-xs mx-auto">
-                No swipes matched your current filter. You can log a swipe manually or sync from Gmail.
+                No swipes matched your current filter. Log a swipe manually or upload a statement PDF.
               </p>
-              <button
-                onClick={() => {
-                  setDefaultTxCardId(creditCards[0]?.id);
-                  setIsTxModalOpen(true);
-                }}
-                className="mt-2 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Log Swipe</span>
-              </button>
+              <div className="mt-2 flex items-center justify-center gap-2">
+                <button
+                  onClick={() => {
+                    setDefaultTxCardId(creditCards[0]?.id);
+                    setIsTxModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Log Swipe</span>
+                </button>
+                {creditCards.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setDefaultStatementCardId(selectedCardId !== 'all' ? selectedCardId : creditCards[0]?.id);
+                      setIsUploadStatementOpen(true);
+                    }}
+                    className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <FileUp className="w-3.5 h-3.5" />
+                    <span>Upload Statement PDF</span>
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -912,13 +909,20 @@ export const CreditCardTracker: React.FC<CreditCardTrackerProps> = ({
         />
       )}
 
-      {cardForEditBill && (
-        <EditBillModal
-          card={cardForEditBill}
-          isOpen={true}
-          onClose={() => setCardForEditBill(null)}
-          onSave={onUpdateBill}
-          onUndoPayment={onUndoPayBill}
+      {isUploadStatementOpen && (
+        <StatementUploadModal
+          creditCards={creditCards}
+          defaultCardId={defaultStatementCardId}
+          onClose={() => setIsUploadStatementOpen(false)}
+          onSaveStatement={onSaveStatement}
+        />
+      )}
+
+      {activePdfStatement && (
+        <PdfViewerModal
+          statement={activePdfStatement}
+          onClose={() => setActivePdfStatement(null)}
+          onDelete={onDeleteStatement}
         />
       )}
 

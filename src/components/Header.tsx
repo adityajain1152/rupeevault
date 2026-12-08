@@ -6,7 +6,6 @@ import {
   Zap, 
   RotateCcw,
   Upload,
-  Mail,
   Menu,
   X
 } from 'lucide-react';
@@ -23,13 +22,11 @@ interface HeaderProps {
   onOpenActions: () => void;
   actionsCount: number;
   totalVaultBalance: number;
-  totalCreditSpend: number;
-  totalStatementDue: number;
+  totalCreditLimit: number;
   alertsCount: number;
   giftCards: GiftCard[];
   onOpenRedeem: (card: GiftCard) => void;
   onOpenScanner: (card: GiftCard) => void;
-  onOpenEmailHub?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -39,12 +36,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenActions,
   actionsCount,
   totalVaultBalance,
-  totalCreditSpend,
-  totalStatementDue,
+  totalCreditLimit,
   giftCards,
   onOpenRedeem,
   onOpenScanner,
-  onOpenEmailHub,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -108,32 +103,14 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Desktop Financial Mini-Pills (Calm, unboxed) */}
             <div className="hidden lg:flex items-center gap-4 text-xs font-mono mr-2 border-r border-slate-200 pr-4">
               <div className="text-right">
-                <span className="text-[10px] font-sans text-slate-500 block leading-tight">Cycle Spend</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{formatINR(totalCreditSpend)}</span>
+                <span className="text-[10px] font-sans text-slate-500 block leading-tight">Credit Limit</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{formatINR(totalCreditLimit)}</span>
               </div>
               <div className="text-right">
                 <span className="text-[10px] font-sans text-slate-500 block leading-tight">Vault Balance</span>
                 <span className="font-semibold text-emerald-700 tabular-nums">{formatINR(totalVaultBalance)}</span>
               </div>
-              {totalStatementDue > 0 && (
-                <div className="text-right">
-                  <span className="text-[10px] font-sans text-amber-600 block leading-tight">Statement Due</span>
-                  <span className="font-semibold text-amber-700 tabular-nums">{formatINR(totalStatementDue)}</span>
-                </div>
-              )}
             </div>
-
-            {/* Gmail Sync Button */}
-            {onOpenEmailHub && (
-              <button
-                onClick={onOpenEmailHub}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shadow-xs"
-                title="Connect Gmail & Bank Alerts"
-              >
-                <Mail className="w-3.5 h-3.5 text-slate-500" />
-                <span>Bank Sync</span>
-              </button>
-            )}
 
             {/* Backup & Recovery Modal Trigger */}
             <button
@@ -206,32 +183,15 @@ export const Header: React.FC<HeaderProps> = ({
               );
             })}
 
-            {onOpenEmailHub && (
-              <button
-                onClick={() => {
-                  onOpenEmailHub();
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-2.5 transition-colors cursor-pointer"
-              >
-                <Mail className="w-4 h-4 text-slate-500" />
-                <span>Gmail Bank Sync</span>
-              </button>
-            )}
-
             {/* Mobile Financial Snapshot */}
-            <div className="pt-2 mt-2 border-t border-slate-100 grid grid-cols-3 gap-2 px-3 text-center">
+            <div className="pt-2 mt-2 border-t border-slate-100 grid grid-cols-2 gap-2 px-3 text-center">
               <div>
-                <span className="text-[10px] text-slate-500 block">Spend</span>
-                <span className="text-xs font-semibold text-slate-900 font-mono">{formatINR(totalCreditSpend)}</span>
+                <span className="text-[10px] text-slate-500 block">Credit Limit</span>
+                <span className="text-xs font-semibold text-slate-900 font-mono">{formatINR(totalCreditLimit)}</span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 block">Vouchers</span>
                 <span className="text-xs font-semibold text-emerald-700 font-mono">{formatINR(totalVaultBalance)}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-500 block">Due</span>
-                <span className="text-xs font-semibold text-amber-700 font-mono">{formatINR(totalStatementDue)}</span>
               </div>
             </div>
           </div>

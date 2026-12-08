@@ -1,9 +1,10 @@
-import { CreditCard, GiftCard, Transaction, EmailAlert, AppAction } from '../types';
+import { CreditCard, GiftCard, Transaction, EmailAlert, AppAction, CardStatement } from '../types';
 
 const STORAGE_KEYS = {
   CREDIT_CARDS: 'rupeevault_credit_cards_v1',
   GIFT_CARDS: 'rupeevault_gift_cards_v1',
   TRANSACTIONS: 'rupeevault_transactions_v1',
+  STATEMENTS: 'rupeevault_statements_v1',
   EMAIL_ALERTS: 'rupeevault_email_alerts_v1',
   AUTO_INGEST: 'rupeevault_auto_ingest_v1',
   ACTIONS: 'rupeevault_actions_v1',
@@ -620,6 +621,24 @@ export function saveStoredTransactions(txs: Transaction[]) {
   }
 }
 
+export function getStoredStatements(): CardStatement[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.STATEMENTS);
+    if (!raw) return [];
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredStatements(statements: CardStatement[]) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.STATEMENTS, JSON.stringify(statements));
+  } catch (e) {
+    console.error('Failed to save statements', e);
+  }
+}
+
 export function getStoredAlerts(): EmailAlert[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.EMAIL_ALERTS);
@@ -665,6 +684,7 @@ export function exportFullBackup(): string {
     creditCards: getStoredCards(),
     giftCards: getStoredGiftCards(),
     transactions: getStoredTransactions(),
+    statements: getStoredStatements(),
     alerts: getStoredAlerts(),
     actions: getStoredActions(),
   };
@@ -677,6 +697,7 @@ export interface ImportInspectionResult {
     creditCards: number;
     giftCards: number;
     transactions: number;
+    statements: number;
     alerts: number;
     actions: number;
   };
@@ -684,6 +705,7 @@ export interface ImportInspectionResult {
     creditCards: CreditCard[];
     giftCards: GiftCard[];
     transactions: Transaction[];
+    statements: CardStatement[];
     alerts: EmailAlert[];
     actions: AppAction[];
   };
@@ -693,8 +715,8 @@ export interface ImportInspectionResult {
 export function inspectBackupJson(jsonString: string): ImportInspectionResult {
   const fallbackResult: ImportInspectionResult = {
     isValid: false,
-    counts: { creditCards: 0, giftCards: 0, transactions: 0, alerts: 0, actions: 0 },
-    parsedData: { creditCards: [], giftCards: [], transactions: [], alerts: [], actions: [] },
+    counts: { creditCards: 0, giftCards: 0, transactions: 0, statements: 0, alerts: 0, actions: 0 },
+    parsedData: { creditCards: [], giftCards: [], transactions: [], statements: [], alerts: [], actions: [] },
     errorMessage: 'Invalid JSON format or corrupted file.'
   };
 
@@ -708,6 +730,7 @@ export function inspectBackupJson(jsonString: string): ImportInspectionResult {
     let cards: CreditCard[] = [];
     let giftCards: GiftCard[] = [];
     let txs: Transaction[] = [];
+    let statements: CardStatement[] = [];
     let alerts: EmailAlert[] = [];
     let actions: AppAction[] = [];
 
@@ -724,6 +747,8 @@ export function inspectBackupJson(jsonString: string): ImportInspectionResult {
       if (Array.isArray(raw.transactions)) txs = raw.transactions;
       else if (Array.isArray(raw.txs)) txs = raw.txs;
 
+      if (Array.isArray(raw.statements)) statements = raw.statements;
+
       if (Array.isArray(raw.alerts)) alerts = raw.alerts;
       else if (Array.isArray(raw.emails)) alerts = raw.emails;
 
@@ -739,13 +764,15 @@ export function inspectBackupJson(jsonString: string): ImportInspectionResult {
           giftCards.push(item as GiftCard);
         } else if ('merchant' in item && 'amount' in item) {
           txs.push(item as Transaction);
+        } else if ('fileName' in item && 'statementMonth' in item) {
+          statements.push(item as CardStatement);
         } else if ('subject' in item && 'sender' in item) {
           alerts.push(item as EmailAlert);
         }
       });
     }
 
-    const totalItems = cards.length + giftCards.length + txs.length + alerts.length + actions.length;
+    const totalItems = cards.length + giftCards.length + txs.length + statements.length + alerts.length + actions.length;
     if (totalItems === 0) {
       return {
         ...fallbackResult,
@@ -759,6 +786,7 @@ export function inspectBackupJson(jsonString: string): ImportInspectionResult {
         creditCards: cards.length,
         giftCards: giftCards.length,
         transactions: txs.length,
+        statements: statements.length,
         alerts: alerts.length,
         actions: actions.length,
       },
@@ -766,6 +794,7 @@ export function inspectBackupJson(jsonString: string): ImportInspectionResult {
         creditCards: cards,
         giftCards,
         transactions: txs,
+        statements,
         alerts,
         actions,
       }
@@ -791,13 +820,14 @@ export function importFullBackup(
     };
   }
 
-  const { creditCards, giftCards, transactions, alerts, actions } = inspection.parsedData;
+  const { creditCards, giftCards, transactions, statements, alerts, actions } = inspection.parsedData;
 
   try {
     if (mode === 'replace') {
       if (creditCards.length > 0) saveStoredCards(creditCards);
       if (giftCards.length > 0) saveStoredGiftCards(giftCards);
       if (transactions.length > 0) saveStoredTransactions(transactions);
+      if (statements.length > 0) saveStoredStatements(statements);
       if (alerts.length > 0) saveStoredAlerts(alerts);
       if (actions.length > 0) saveStoredActions(actions);
     } else {
@@ -829,6 +859,13 @@ export function importFullBackup(
         const existingIds = new Set(currentTxs.map(t => t.id));
         const newOnes = transactions.filter(t => !existingIds.has(t.id));
         saveStoredTransactions([...newOnes, ...currentTxs]);
+      }
+
+      if (statements.length > 0) {
+        const currentStmts = getStoredStatements();
+        const existingIds = new Set(currentStmts.map(s => s.id));
+        const newOnes = statements.filter(s => !existingIds.has(s.id));
+        saveStoredStatements([...newOnes, ...currentStmts]);
       }
 
       if (alerts.length > 0) {
@@ -881,6 +918,7 @@ export function resetToDefaults() {
   saveStoredCards(INITIAL_CREDIT_CARDS);
   saveStoredGiftCards(INITIAL_GIFT_CARDS);
   saveStoredTransactions(INITIAL_TRANSACTIONS);
+  saveStoredStatements([]);
   saveStoredAlerts(INITIAL_ALERTS);
   saveStoredActions([]);
   saveAutoIngestSetting(true);

@@ -18,7 +18,6 @@ import {
   Edit2, 
   Trash2,
   Clock,
-  Sparkles,
   Upload,
   QrCode,
   MinusCircle,
@@ -31,7 +30,6 @@ interface GiftCardVaultProps {
   onSaveGiftCard: (giftCard: GiftCard) => void;
   onDeleteGiftCard: (giftCardId: string) => void;
   onSaveRedemption: (giftCardId: string, amount: number, note: string, location: string) => void;
-  onOpenEmailHub: () => void;
   onOpenBackup?: () => void;
 }
 
@@ -41,7 +39,6 @@ export const GiftCardVault: React.FC<GiftCardVaultProps> = ({
   onSaveGiftCard,
   onDeleteGiftCard,
   onSaveRedemption,
-  onOpenEmailHub,
   onOpenBackup,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -221,15 +218,6 @@ export const GiftCardVault: React.FC<GiftCardVaultProps> = ({
                 <span>Upload JSON</span>
               </button>
             )}
-
-            <button
-              onClick={onOpenEmailHub}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
-              title="Connect Google Gmail or scan voucher emails"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-slate-500" />
-              <span>Sync Vouchers</span>
-            </button>
             
             <button
               onClick={() => {
@@ -335,12 +323,6 @@ export const GiftCardVault: React.FC<GiftCardVaultProps> = ({
                 className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors shadow-xs cursor-pointer"
               >
                 Add First Gift Card
-              </button>
-              <button
-                onClick={onOpenEmailHub}
-                className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-200 transition-colors cursor-pointer shadow-xs"
-              >
-                Sync Gmail / Vouchers
               </button>
             </div>
           </div>

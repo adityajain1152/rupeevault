@@ -57,11 +57,8 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
 
   // Card financial parameters
   const [creditLimit, setCreditLimit] = useState(cardToEdit?.creditLimit?.toString() || '500000');
-  const [currentSpend, setCurrentSpend] = useState(cardToEdit?.currentSpend?.toString() || '0');
   const [billingDay, setBillingDay] = useState(cardToEdit?.billingDay?.toString() || '15');
   const [dueDay, setDueDay] = useState(cardToEdit?.dueDay?.toString() || '5');
-  const [statementDueAmount, setStatementDueAmount] = useState(cardToEdit?.statementDueAmount?.toString() || '0');
-  const [minimumDue, setMinimumDue] = useState(cardToEdit?.minimumDue?.toString() || '0');
   const [rewardType, setRewardType] = useState<'points' | 'cashback' | 'miles'>(cardToEdit?.rewardType || 'points');
   const [rewardPointsBalance, setRewardPointsBalance] = useState(cardToEdit?.rewardPointsBalance?.toString() || '0');
   const [baseRewardRatePercent, setBaseRewardRatePercent] = useState(cardToEdit?.baseRewardRatePercent?.toString() || '3.3');
@@ -151,7 +148,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
     if (!cardName.trim()) return;
 
     const limit = parseFloat(creditLimit) || 100000;
-    const spend = parseFloat(currentSpend) || 0;
+    const existingSpend = cardToEdit?.currentSpend ?? 0;
     const billDay = parseInt(billingDay, 10) || 15;
     const pDueDay = parseInt(dueDay, 10) || 5;
 
@@ -164,11 +161,12 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
       network,
       last4: finalLast4,
       creditLimit: limit,
-      currentSpend: spend,
+      currentSpend: existingSpend,
       billingDay: billDay,
       dueDay: pDueDay,
-      statementDueAmount: parseFloat(statementDueAmount) || 0,
-      minimumDue: parseFloat(minimumDue) || 0,
+      statementDueAmount: cardToEdit?.statementDueAmount ?? 0,
+      minimumDue: cardToEdit?.minimumDue ?? 0,
+      lastBillPayment: cardToEdit?.lastBillPayment,
       rewardType,
       rewardPointsBalance: parseFloat(rewardPointsBalance) || 0,
       rewardPointValueInInr: rewardType === 'miles' ? 2.0 : rewardType === 'cashback' ? 1.0 : bank === 'HDFC Bank' ? 1.0 : 0.40,
@@ -180,9 +178,9 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
           id: `m-${Date.now()}-1`,
           targetAmount: limit * 0.5,
           rewardDesc: 'Milestone 1: Fee Waiver / Voucher',
-          currentSpend: spend,
+          currentSpend: existingSpend,
           period: 'annual',
-          unlocked: spend >= limit * 0.5
+          unlocked: existingSpend >= limit * 0.5
         }
       ],
       notes: notes.trim() || undefined,
@@ -197,19 +195,6 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
 
     onSave(cardData);
     onClose();
-  };
-
-  // Card gradient generator
-  const getCardGradient = (color: CreditCard['themeColor']) => {
-    switch (color) {
-      case 'black': return 'from-slate-950 via-zinc-900 to-black border-zinc-700/80 text-amber-200/90';
-      case 'violet': return 'from-purple-950 via-slate-900 to-violet-950 border-purple-700/60 text-purple-200';
-      case 'blue': return 'from-blue-950 via-slate-900 to-cyan-950 border-blue-700/60 text-blue-200';
-      case 'emerald': return 'from-emerald-950 via-slate-900 to-teal-950 border-emerald-700/60 text-emerald-200';
-      case 'rose': return 'from-rose-950 via-slate-900 to-pink-950 border-rose-700/60 text-rose-200';
-      case 'amber': return 'from-amber-950 via-slate-900 to-yellow-950 border-amber-700 text-amber-200';
-      default: return 'from-slate-900 via-zinc-900 to-slate-950 border-slate-700 text-slate-200';
-    }
   };
 
   return (
@@ -332,25 +317,25 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
           {/* Quick Paste Assistant Toggle */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-slate-400 font-medium">Have card info copied from NetBanking, SMS, or app?</span>
+              <span className="text-slate-500 font-medium">Have card info copied from NetBanking, SMS, or app?</span>
               <button
                 type="button"
                 onClick={() => setIsQuickPasteOpen(!isQuickPasteOpen)}
-                className="text-xs text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1 transition-colors"
+                className="text-xs text-slate-800 hover:text-slate-900 font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                 <span>{isQuickPasteOpen ? 'Hide Quick Paste' : 'Quick Paste Anything'}</span>
               </button>
             </div>
 
             {isQuickPasteOpen && (
-              <div className="p-3 bg-slate-950/90 rounded-xl border border-sky-800/60 space-y-2 animate-in fade-in duration-150">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 animate-in fade-in duration-150">
                 <textarea
                   rows={2}
                   value={quickPasteText}
                   onChange={(e) => setQuickPasteText(e.target.value)}
                   placeholder="Paste card snippet: e.g. 4092 1234 5678 9012 10/29 492 ADITYA JAIN or SMS text"
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg font-mono text-xs text-white placeholder-slate-500 resize-none focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-mono text-xs text-slate-900 placeholder-slate-400 resize-none focus:outline-none focus:border-slate-900"
                 />
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] text-slate-500">Auto-detects 15/16 digits, MM/YY, CVV, and Name</span>
@@ -358,10 +343,10 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     type="button"
                     onClick={handleQuickPaste}
                     disabled={!quickPasteText.trim()}
-                    className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-semibold flex items-center gap-1 transition-colors disabled:opacity-50"
+                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Extract & Auto-Fill</span>
+                    <span>Extract &amp; Auto-Fill</span>
                   </button>
                 </div>
               </div>
@@ -371,11 +356,11 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
           {/* Live Visual Credit Card Preview with Flip View */}
           <div className="relative">
             <div className="flex items-center justify-between mb-1.5 px-1">
-              <span className="text-[11px] text-slate-400 font-medium">Interactive Card Replica</span>
+              <span className="text-[11px] text-slate-500 font-medium">Interactive Card Replica</span>
               <button
                 type="button"
                 onClick={() => setIsFlipped(!isFlipped)}
-                className="text-[11px] text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1 transition-colors"
+                className="text-[11px] text-slate-700 hover:text-slate-900 font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCw className="w-3 h-3" />
                 <span>{isFlipped ? 'View Front Side' : 'View Back Side (CVV Strip)'}</span>
@@ -467,9 +452,19 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                   </div>
                   <div>
                     <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-sans">Expires</span>
-                    <span className="font-bold text-white">
-                      {expiryMonth || '10'}/{expiryYear || '29'}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(`${expiryMonth || '10'}/${expiryYear || '29'}`, 'preview-expiry')}
+                      className="font-bold text-white inline-flex items-center gap-1 hover:text-emerald-300 transition-colors cursor-pointer"
+                      title="Copy expiry date (MM/YY)"
+                    >
+                      <span>{expiryMonth || '10'}/{expiryYear || '29'}</span>
+                      {copiedKey === 'preview-expiry' ? (
+                        <Check className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-2.5 h-2.5 opacity-70" />
+                      )}
+                    </button>
                   </div>
                   {cvv && (
                     <div>
@@ -507,19 +502,19 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
           </div>
 
           {/* Section: Complete Card Credentials Vault */}
-          <div className="p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 space-y-3">
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-white flex items-center gap-1.5">
-                <Lock className="w-4 h-4 text-emerald-400" />
+              <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-emerald-600" />
                 <span>Complete Card Details (Offline Vault)</span>
               </span>
-              <span className="text-[10px] text-emerald-400 font-semibold">100% Client-Side Storage</span>
+              <span className="text-[10px] text-emerald-700 font-semibold">100% Client-Side Storage</span>
             </div>
 
             {/* Full Card Number & Last 4 */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2 space-y-1">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-slate-700">
                   Full Card Number (15 or 16 Digits)
                 </label>
                 <div className="relative">
@@ -528,13 +523,13 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     value={fullCardNumber}
                     onChange={handleCardNumberChange}
                     placeholder="4092 1234 5678 9012"
-                    className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-sm font-mono text-white placeholder-slate-500 pr-16"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-sm font-mono text-slate-900 placeholder-slate-400 pr-16"
                   />
                   <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setShowFullNumber(!showFullNumber)}
-                      className="p-1 rounded text-slate-400 hover:text-slate-200"
+                      className="p-1 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
                       title={showFullNumber ? "Hide Number" : "Show Full Number"}
                     >
                       {showFullNumber ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -543,10 +538,10 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                       <button
                         type="button"
                         onClick={() => copyToClipboard(fullCardNumber.replace(/\s+/g, ''), 'full-card')}
-                        className="p-1 rounded text-slate-400 hover:text-slate-200"
+                        className="p-1 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
                         title="Copy 16 Digits"
                       >
-                        {copiedKey === 'full-card' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedKey === 'full-card' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
                     )}
                   </div>
@@ -554,7 +549,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-slate-700">
                   Last 4 Digits
                 </label>
                 <input
@@ -563,7 +558,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                   value={last4}
                   onChange={(e) => setLast4(e.target.value.replace(/\D/g, ''))}
                   placeholder="4092"
-                  className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-sm font-mono text-white"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-sm font-mono text-slate-900"
                   required
                 />
               </div>
@@ -572,7 +567,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
             {/* Cardholder Name, Expiry, CVV */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="col-span-2 space-y-1">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-slate-700">
                   Cardholder Name
                 </label>
                 <input
@@ -580,15 +575,31 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                   value={cardholderName}
                   onChange={(e) => setCardholderName(e.target.value.toUpperCase())}
                   placeholder="e.g. ADITYA JAIN"
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-medium text-white uppercase placeholder-slate-500"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs font-medium text-slate-900 uppercase placeholder-slate-400"
                 />
               </div>
 
-              {/* Expiry MM/YY */}
+              {/* Expiry MM/YY with 1-click Copy */}
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-300">
-                  Expiry (MM / YY)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Expiry (MM/YY)
+                  </label>
+                  {expiryMonth && expiryYear && (
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(`${expiryMonth}/${expiryYear}`, 'expiry')}
+                      className="text-[10px] text-slate-500 hover:text-slate-900 flex items-center gap-0.5 cursor-pointer"
+                      title="Copy Expiry Date"
+                    >
+                      {copiedKey === 'expiry' ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="text"
@@ -596,23 +607,23 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     value={expiryMonth}
                     onChange={(e) => setExpiryMonth(e.target.value.replace(/\D/g, ''))}
                     placeholder="MM"
-                    className="w-full px-2.5 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-mono text-center text-white"
+                    className="w-full px-2 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs font-mono text-center text-slate-900"
                   />
-                  <span className="text-slate-500 font-bold">/</span>
+                  <span className="text-slate-400 font-bold">/</span>
                   <input
                     type="text"
                     maxLength={2}
                     value={expiryYear}
                     onChange={(e) => setExpiryYear(e.target.value.replace(/\D/g, ''))}
                     placeholder="YY"
-                    className="w-full px-2.5 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-mono text-center text-white"
+                    className="w-full px-2 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs font-mono text-center text-slate-900"
                   />
                 </div>
               </div>
 
               {/* CVV */}
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-slate-700">
                   CVV / CVC
                 </label>
                 <div className="relative">
@@ -622,13 +633,13 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     value={cvv}
                     onChange={(e) => setCvv(e.target.value.replace(/\D/g, ''))}
                     placeholder="•••"
-                    className="w-full pl-3 pr-10 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-mono text-white text-center"
+                    className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs font-mono text-slate-900 text-center"
                   />
                   <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center">
                     <button
                       type="button"
                       onClick={() => setShowCvv(!showCvv)}
-                      className="p-1 text-slate-400 hover:text-slate-200"
+                      className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
                       title={showCvv ? "Hide CVV" : "Show CVV"}
                     >
                       {showCvv ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -637,10 +648,10 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                       <button
                         type="button"
                         onClick={() => copyToClipboard(cvv, 'cvv')}
-                        className="p-1 text-slate-400 hover:text-slate-200"
+                        className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
                         title="Copy CVV"
                       >
-                        {copiedKey === 'cvv' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        {copiedKey === 'cvv' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                       </button>
                     )}
                   </div>
@@ -651,11 +662,11 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
             {/* Offline Swipe ATM / POS PIN (Optional) */}
             <div className="space-y-1 pt-1">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
-                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-600" />
                   <span>ATM / Counter Swipe PIN (Optional)</span>
                 </label>
-                <span className="text-[10px] text-slate-500">For retail counter swipe reminders</span>
+                <span className="text-[10px] text-slate-400">For retail counter swipe reminders</span>
               </div>
               <div className="relative max-w-xs">
                 <input
@@ -664,12 +675,12 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                   value={atmPin}
                   onChange={(e) => setAtmPin(e.target.value.replace(/\D/g, ''))}
                   placeholder="Enter 4-digit PIN"
-                  className="w-full pl-3.5 pr-10 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs font-mono text-white"
+                  className="w-full pl-3.5 pr-10 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs font-mono text-slate-900"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPin(!showPin)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                   title={showPin ? "Hide PIN" : "Show PIN"}
                 >
                   {showPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -680,8 +691,8 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
 
           {/* Section: Bank & Card Identity (Searchable 50+ Indian Banks) */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-xs font-semibold text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-700">
                 Bank / Card Issuer ({ALL_INDIAN_BANKS.length} Indian Banks Supported)
               </label>
               
@@ -692,8 +703,8 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     key={cat}
                     type="button"
                     onClick={() => setBankCategoryFilter(cat)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
-                      bankCategoryFilter === cat ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                    className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors cursor-pointer ${
+                      bankCategoryFilter === cat ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
                     {cat}
@@ -710,20 +721,20 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                 value={bankSearchTerm}
                 onChange={(e) => setBankSearchTerm(e.target.value)}
                 placeholder="Filter bank (e.g. Canara, Federal, HDFC, SBI, AU, Amex...)"
-                className="w-full pl-9 pr-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Bank Select Dropdown with Optgroups */}
+              {/* Bank Select Dropdown */}
               <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-slate-400">
+                <label className="block text-[11px] font-medium text-slate-600">
                   Select Issuer Bank
                 </label>
                 <select
                   value={bank}
                   onChange={(e) => setBank(e.target.value as BankName)}
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900 cursor-pointer"
                 >
                   {filteredBanks.map(b => (
                     <option key={b.name} value={b.name}>
@@ -735,7 +746,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
 
               {/* Card Variant Name */}
               <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-slate-400">
+                <label className="block text-[11px] font-medium text-slate-600">
                   Card Variant / Name
                 </label>
                 <input
@@ -743,20 +754,20 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                   value={cardName}
                   onChange={(e) => setCardName(e.target.value)}
                   placeholder="e.g. Infinia Metal, Atlas, Amazon Pay"
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white font-medium"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900 font-medium"
                   required
                 />
               </div>
 
               {/* Network */}
               <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-slate-400">
+                <label className="block text-[11px] font-medium text-slate-600">
                   Card Network
                 </label>
                 <select
                   value={network}
                   onChange={(e) => setNetwork(e.target.value as CardNetwork)}
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900 cursor-pointer"
                 >
                   {NETWORKS.map(n => (
                     <option key={n} value={n}>{n}</option>
@@ -766,79 +777,29 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
             </div>
           </div>
 
-          {/* Section: Credit Limit & Spend */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-300">
-                Total Credit Limit (₹)
-              </label>
-              <input
-                type="number"
-                step="1000"
-                value={creditLimit}
-                onChange={(e) => setCreditLimit(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-sm font-bold text-white"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-300">
-                Current Spend this Month (₹)
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={currentSpend}
-                onChange={(e) => setCurrentSpend(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-sm font-semibold text-white"
-              />
-            </div>
-          </div>
-
-          {/* Section: Statement Due & Minimum Due */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-amber-300">
-                Statement Bill Due (₹)
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={statementDueAmount}
-                onChange={(e) => setStatementDueAmount(e.target.value)}
-                placeholder="0"
-                className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-amber-500 focus:outline-none rounded-xl text-sm font-bold text-amber-300"
-              />
-              <span className="text-[10px] text-slate-500">Amount due from last statement</span>
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-300">
-                Minimum Amount Due (₹)
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={minimumDue}
-                onChange={(e) => setMinimumDue(e.target.value)}
-                placeholder="0"
-                className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-sm font-semibold text-white"
-              />
-              <span className="text-[10px] text-slate-500">Min payment (usually 5%)</span>
-            </div>
+          {/* Section: Total Credit Limit */}
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-slate-700">
+              Total Credit Limit (₹)
+            </label>
+            <input
+              type="number"
+              step="1000"
+              value={creditLimit}
+              onChange={(e) => setCreditLimit(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-sm font-bold text-slate-900 font-mono"
+              required
+            />
           </div>
 
           {/* Detailed Mode Accordion / Additional Fields */}
           {mode === 'detailed' && (
-            <div className="space-y-4 pt-3 border-t border-slate-800 animate-in fade-in duration-200">
+            <div className="space-y-4 pt-3 border-t border-slate-200 animate-in fade-in duration-200">
               
               {/* Billing Cycle */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Statement Generation Day
                   </label>
                   <input
@@ -848,14 +809,14 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     value={billingDay}
                     onChange={(e) => setBillingDay(e.target.value)}
                     placeholder="15"
-                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900"
                     required
                   />
-                  <span className="text-[10px] text-slate-500">Day of the month bill is generated</span>
+                  <span className="text-[10px] text-slate-400">Day of the month bill is generated</span>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Payment Due Day
                   </label>
                   <input
@@ -865,23 +826,23 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     value={dueDay}
                     onChange={(e) => setDueDay(e.target.value)}
                     placeholder="5"
-                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-amber-400 font-semibold"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-amber-700 font-semibold"
                     required
                   />
-                  <span className="text-[10px] text-slate-500">Last day to pay statement balance</span>
+                  <span className="text-[10px] text-slate-400">Last day to pay statement balance</span>
                 </div>
               </div>
 
               {/* Reward Currency & Return Rate */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Reward Currency
                   </label>
                   <select
                     value={rewardType}
                     onChange={(e) => setRewardType(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900 cursor-pointer"
                   >
                     <option value="points">Reward Points (RP)</option>
                     <option value="cashback">Direct ₹ Cashback</option>
@@ -890,7 +851,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Base Return Rate (%)
                   </label>
                   <input
@@ -898,12 +859,12 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     step="0.1"
                     value={baseRewardRatePercent}
                     onChange={(e) => setBaseRewardRatePercent(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Gyftr / Accelerated Multiplier
                   </label>
                   <input
@@ -911,14 +872,14 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                     value={gyftrMultiplier}
                     onChange={(e) => setGyftrMultiplier(e.target.value)}
                     placeholder="e.g. 5X via SmartBuy Gyftr"
-                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white placeholder-slate-500"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900 placeholder-slate-400"
                   />
                 </div>
               </div>
 
               {/* Card Color Theme */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-300">
+                <label className="block text-xs font-semibold text-slate-700">
                   Card Metallic Color
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -936,7 +897,7 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
                       type="button"
                       onClick={() => setThemeColor(t.color as any)}
                       className={`w-8 h-8 rounded-full border-2 transition-all cursor-pointer ${t.bg} ${
-                        themeColor === t.color ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-slate-900 shadow-lg' : 'opacity-70 hover:opacity-100'
+                        themeColor === t.color ? 'scale-110 ring-2 ring-slate-900 ring-offset-2 ring-offset-white shadow-md' : 'opacity-75 hover:opacity-100'
                       }`}
                       title={t.label}
                     />
@@ -946,15 +907,15 @@ export const CardModal: React.FC<CardModalProps> = ({ cardToEdit, onClose, onSav
 
               {/* Notes */}
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-300">
-                  Lounge Access & Milestone Perks
+                <label className="block text-xs font-semibold text-slate-700">
+                  Lounge Access &amp; Milestone Perks
                 </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Unlimited international lounge, 5X on SmartBuy, 10k Taj voucher..."
-                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 focus:border-sky-500 focus:outline-none rounded-xl text-xs text-white placeholder-slate-500"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-slate-900 focus:outline-none rounded-xl text-xs text-slate-900 placeholder-slate-400"
                 />
               </div>
             </div>

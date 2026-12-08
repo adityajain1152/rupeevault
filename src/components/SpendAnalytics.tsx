@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { CreditCard, Transaction } from '../types';
-import { formatINR, formatINRCompact } from '../utils/formatters';
+import { formatINR } from '../utils/formatters';
 import { 
   PieChart, 
   TrendingUp, 
@@ -43,22 +43,25 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
     return { list, grandTotal };
   }, [transactions]);
 
+  // Total Credit Limit across cards
+  const totalCreditLimit = useMemo(() => {
+    return creditCards.reduce((sum, c) => sum + c.creditLimit, 0);
+  }, [creditCards]);
+
   // Spend by Card
   const cardStats = useMemo(() => {
     return creditCards.map(c => {
       const cardTxs = transactions.filter(t => t.cardId === c.id);
       const totalSpend = cardTxs.reduce((sum, t) => sum + t.amount, 0);
       const pointsEarned = cardTxs.reduce((sum, t) => sum + t.rewardPointsEarned, 0);
-      const utilization = c.creditLimit > 0 ? Math.round((c.currentSpend / c.creditLimit) * 100) : 0;
-      
+
       return {
         card: c,
         totalSpend,
         pointsEarned,
-        utilization,
         txCount: cardTxs.length
       };
-    }).sort((a, b) => b.totalSpend - a.totalSpend);
+    }).sort((a, b) => b.card.creditLimit - a.card.creditLimit);
   }, [creditCards, transactions]);
 
   // Top Merchants
@@ -97,7 +100,7 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
           Spend Analytics & Milestones
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Category distributions, card limits utilization, and annual milestone progress
+          Category distributions, card credit limits, and annual milestone progress
         </p>
       </div>
 
@@ -139,15 +142,15 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
 
           <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span className="font-medium">Credit Health Status</span>
+              <span className="font-medium">Total Credit Limit</span>
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-bold tracking-tight text-emerald-700">
-                Optimal (&lt;30%)
+              <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+                {formatINR(totalCreditLimit)}
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                Maintains favorable CIBIL / Experian scores
+                Combined limit across {creditCards.length} credit card{creditCards.length === 1 ? '' : 's'}
               </div>
             </div>
           </div>
@@ -232,45 +235,37 @@ export const SpendAnalytics: React.FC<SpendAnalyticsProps> = ({ creditCards, tra
 
       </div>
 
-      {/* 4. Card-by-Card Spend & Limits Utilization */}
+      {/* 4. Card-by-Card Limits & Rewards */}
       <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             <Layers className="w-4 h-4 text-slate-500" />
-            <span>Card-by-Card Utilization</span>
+            <span>Card-by-Card Limits &amp; Rewards</span>
           </h3>
           <span className="text-xs text-slate-400 font-mono">{cardStats.length} Cards</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cardStats.map(({ card, utilization }) => (
+          {cardStats.map(({ card, txCount }) => (
             <div key={card.id} className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200/90 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <div>
                   <span className="font-bold text-slate-900 block">{card.bank.replace(' Bank', '')} {card.cardName}</span>
                   <span className="text-[11px] text-slate-500 font-mono">••{card.last4}</span>
                 </div>
-                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
-                  utilization <= 30 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
-                }`}>
-                  {utilization}% Used
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
+                  {card.network}
                 </span>
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-slate-500 text-xs">
-                  <span>Current Spend:</span>
-                  <span className="font-bold text-slate-900 font-mono">{formatINR(card.currentSpend)}</span>
+                <div className="flex justify-between text-slate-600 text-xs">
+                  <span>Credit Limit:</span>
+                  <span className="font-bold text-slate-900 font-mono">{formatINR(card.creditLimit)}</span>
                 </div>
-                <div className="flex justify-between text-slate-400 text-[11px]">
-                  <span>Total Limit:</span>
-                  <span className="font-mono">{formatINR(card.creditLimit)}</span>
-                </div>
-                <div className="w-full bg-slate-200 rounded-full h-1 mt-1 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${utilization <= 30 ? 'bg-emerald-600' : 'bg-amber-500'}`}
-                    style={{ width: `${Math.min(100, utilization)}%` }}
-                  />
+                <div className="flex justify-between text-slate-500 text-[11px]">
+                  <span>Logged Swipes:</span>
+                  <span className="font-mono">{txCount} transaction{txCount === 1 ? '' : 's'}</span>
                 </div>
               </div>
 

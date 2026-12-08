@@ -135,6 +135,21 @@ export interface Transaction {
   statementMonth?: string; // e.g. 'Oct 2026'
 }
 
+export interface CardStatement {
+  id: string;
+  cardId: string;
+  cardName: string;
+  bank: BankName;
+  last4: string;
+  fileName: string;
+  fileSize: number;
+  statementMonth: string; // e.g. 'Nov 2026'
+  uploadedAt: string; // ISO string
+  isPasswordProtected?: boolean;
+  extractedTxCount: number;
+  notes?: string;
+}
+
 export interface AppAction {
   id: string;
   timestamp: string; // ISO string
